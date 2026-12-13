@@ -25,7 +25,8 @@ set(MERLIN_TEST_CFLAGS
 # Protocol layer as a host library, shared by all tests.
 add_library(mec_protocol STATIC
     ${PROTO_DIR}/src/crc32.c
-    ${PROTO_DIR}/src/frame.c)
+    ${PROTO_DIR}/src/frame.c
+    ${PROTO_DIR}/src/cobs.c)
 target_include_directories(mec_protocol PUBLIC ${PROTO_DIR}/include)
 target_compile_options(mec_protocol PRIVATE ${MERLIN_TEST_CFLAGS})
 target_link_options(mec_protocol PUBLIC -fsanitize=address,undefined)
@@ -41,3 +42,4 @@ endfunction()
 
 merlin_add_test(test_crc32 test_crc32.c)
 merlin_add_test(test_frame test_frame.c)
+merlin_add_test(test_cobs test_cobs.c)

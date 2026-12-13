@@ -1,11 +1,4 @@
 // SPDX-License-Identifier: MIT
-//
-// Host unit tests for frame encode/decode (docs/protocol.md):
-//   §5.1 layout, §5.3 validation order, §6 CRC, §15 test vectors.
-//
-// The tests only use <merlin/frame.h>. Expected bytes come from the spec
-// (the §15 vectors) or are built by hand with build_frame() below, so the
-// codec is never checked against itself.
 
 #include "unity.h"
 
@@ -31,20 +24,68 @@ struct vector {
 };
 
 static const struct vector vectors[] = {
-    {"1 GET_VERSION request", 0x5A, 0x01, 1, 0x00, 0x00, 0, {0},
-     {0x5A, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0xC6, 0xC1, 0x8F, 0xF1}, 12},
-    {"2 IDLE placeholder", 0xA5, 0x00, 0, 0x02, 0x03, 0, {0},
-     {0xA5, 0x01, 0x00, 0x00, 0x02, 0x03, 0x00, 0x00, 0xE7, 0x4B, 0xB7, 0x89}, 12},
-    {"3 GPIO_SET request", 0x5A, 0x13, 2, 0x00, 0x00, 8, {1, 0, 0, 0, 1, 0, 0, 0},
-     {0x5A, 0x01, 0x13, 0x02, 0x00, 0x00, 0x08, 0x00, 0x01, 0x00,
-      0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x69, 0xE4, 0x74}, 20},
-    {"4 IN_PROGRESS placeholder", 0xA5, 0x13, 2, 0x01, 0x00, 0, {0},
-     {0xA5, 0x01, 0x13, 0x02, 0x01, 0x00, 0x00, 0x00, 0x05, 0x79, 0xC6, 0x66}, 12},
-    {"5 GPIO_SET response OK", 0xA5, 0x13, 2, 0x00, 0x00, 0, {0},
-     {0xA5, 0x01, 0x13, 0x02, 0x00, 0x00, 0x00, 0x00, 0x60, 0x1E, 0x7A, 0xDE}, 12},
-    {"6 IRQ_ACK request", 0x5A, 0x21, 3, 0x00, 0x00, 8, {2, 0, 0, 0, 2, 0, 0, 0},
-     {0x5A, 0x01, 0x21, 0x03, 0x00, 0x00, 0x08, 0x00, 0x02, 0x00,
-      0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x97, 0x98, 0xF0, 0x7F}, 20},
+    { "1 GET_VERSION request",
+      0x5A,
+      0x01,
+      1,
+      0x00,
+      0x00,
+      0,
+      { 0 },
+      { 0x5A, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0xC6, 0xC1, 0x8F, 0xF1 },
+      12 },
+    { "2 IDLE placeholder",
+      0xA5,
+      0x00,
+      0,
+      0x02,
+      0x03,
+      0,
+      { 0 },
+      { 0xA5, 0x01, 0x00, 0x00, 0x02, 0x03, 0x00, 0x00, 0xE7, 0x4B, 0xB7, 0x89 },
+      12 },
+    { "3 GPIO_SET request",
+      0x5A,
+      0x13,
+      2,
+      0x00,
+      0x00,
+      8,
+      { 1, 0, 0, 0, 1, 0, 0, 0 },
+      { 0x5A, 0x01, 0x13, 0x02, 0x00, 0x00, 0x08, 0x00, 0x01, 0x00,
+        0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x69, 0xE4, 0x74 },
+      20 },
+    { "4 IN_PROGRESS placeholder",
+      0xA5,
+      0x13,
+      2,
+      0x01,
+      0x00,
+      0,
+      { 0 },
+      { 0xA5, 0x01, 0x13, 0x02, 0x01, 0x00, 0x00, 0x00, 0x05, 0x79, 0xC6, 0x66 },
+      12 },
+    { "5 GPIO_SET response OK",
+      0xA5,
+      0x13,
+      2,
+      0x00,
+      0x00,
+      0,
+      { 0 },
+      { 0xA5, 0x01, 0x13, 0x02, 0x00, 0x00, 0x00, 0x00, 0x60, 0x1E, 0x7A, 0xDE },
+      12 },
+    { "6 IRQ_ACK request",
+      0x5A,
+      0x21,
+      3,
+      0x00,
+      0x00,
+      8,
+      { 2, 0, 0, 0, 2, 0, 0, 0 },
+      { 0x5A, 0x01, 0x21, 0x03, 0x00, 0x00, 0x08, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x97, 0x98, 0xF0, 0x7F },
+      20 },
 };
 
 #define NUM_VECTORS (sizeof vectors / sizeof vectors[0])
@@ -132,8 +173,13 @@ static uint32_t rng(void)
     return rng_state = x;
 }
 
-void setUp(void) { rng_state = 0xC0FFEE01U; }
-void tearDown(void) {}
+void setUp(void)
+{
+    rng_state = 0xC0FFEE01U;
+}
+void tearDown(void)
+{
+}
 
 // ---------------------------------------------------------------------------
 // Constants (§5.1)
@@ -256,8 +302,8 @@ static void test_decode_spec_vectors(void)
         mec_frame_t want = frame_from_vector(v);
         mec_frame_t got;
 
-        TEST_ASSERT_EQUAL_INT_MESSAGE(MEC_FRAME_OK,
-                                      decode_exact(v->bytes, v->size, v->sof, &got), v->name);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(MEC_FRAME_OK, decode_exact(v->bytes, v->size, v->sof, &got),
+                                      v->name);
         assert_frame_equal(&want, &got);
     }
 }
@@ -278,7 +324,7 @@ static void test_decode_ignores_padding(void)
 // len is little-endian (§2): bytes F4 00 mean 244.
 static void test_decode_len_is_little_endian(void)
 {
-    uint8_t payload[MEC_FRAME_MAX_PAYLOAD] = {0};
+    uint8_t payload[MEC_FRAME_MAX_PAYLOAD] = { 0 };
     uint8_t buf[MEC_FRAME_MAX_LEN];
     size_t n = build_frame(buf, MEC_FRAME_SOF_REQ, 1, 0x01, 0, 0, 0, 244, payload);
 
@@ -315,7 +361,7 @@ static void test_decode_rejects_wrong_sof(void)
 // Rule 2: ver must be 1. The CRC is valid, so only ver is wrong.
 static void test_decode_rejects_wrong_version(void)
 {
-    const uint8_t bad[] = {0, 2, 0xFF};
+    const uint8_t bad[] = { 0, 2, 0xFF };
     for (size_t i = 0; i < sizeof bad; i++) {
         uint8_t buf[12];
         size_t n = build_frame(buf, MEC_FRAME_SOF_REQ, bad[i], 0x01, 1, 0, 0, 0, NULL);
@@ -327,7 +373,7 @@ static void test_decode_rejects_wrong_version(void)
 // Rule 3: len must be <= 244. §15: "len = 245 must give BAD_FRAME".
 static void test_decode_rejects_len_over_max(void)
 {
-    uint8_t payload[MEC_FRAME_MAX_PAYLOAD + 1] = {0};
+    uint8_t payload[MEC_FRAME_MAX_PAYLOAD + 1] = { 0 };
     uint8_t buf[MEC_FRAME_MAX_LEN + 1];
     size_t n = build_frame(buf, MEC_FRAME_SOF_REQ, 1, 0x01, 1, 0, 0, 245, payload);
 
@@ -374,11 +420,13 @@ static void test_decode_payload_flip_is_crc_error(void)
     memcpy(buf, gpio_set->bytes, sizeof buf);
     buf[10] ^= 0x01; // payload byte
     mec_frame_t got;
-    TEST_ASSERT_EQUAL_INT(MEC_FRAME_ERR_CRC, decode_exact(buf, sizeof buf, MEC_FRAME_SOF_REQ, &got));
+    TEST_ASSERT_EQUAL_INT(MEC_FRAME_ERR_CRC,
+                          decode_exact(buf, sizeof buf, MEC_FRAME_SOF_REQ, &got));
 
     memcpy(buf, gpio_set->bytes, sizeof buf);
     buf[19] ^= 0x80; // last CRC byte
-    TEST_ASSERT_EQUAL_INT(MEC_FRAME_ERR_CRC, decode_exact(buf, sizeof buf, MEC_FRAME_SOF_REQ, &got));
+    TEST_ASSERT_EQUAL_INT(MEC_FRAME_ERR_CRC,
+                          decode_exact(buf, sizeof buf, MEC_FRAME_SOF_REQ, &got));
 }
 
 // The CRC is stored little-endian (§6): the same value big-endian is wrong.
@@ -395,7 +443,8 @@ static void test_decode_rejects_big_endian_crc(void)
     buf[10] = t;
 
     mec_frame_t got;
-    TEST_ASSERT_EQUAL_INT(MEC_FRAME_ERR_CRC, decode_exact(buf, sizeof buf, MEC_FRAME_SOF_REQ, &got));
+    TEST_ASSERT_EQUAL_INT(MEC_FRAME_ERR_CRC,
+                          decode_exact(buf, sizeof buf, MEC_FRAME_SOF_REQ, &got));
 }
 
 // Rules are checked in order (§5.3): the first broken rule is reported.
@@ -426,8 +475,7 @@ static void test_decode_validation_order(void)
 static void test_decode_null_arguments(void)
 {
     mec_frame_t got;
-    TEST_ASSERT_EQUAL_INT(MEC_FRAME_ERR_INVAL,
-                          mec_frame_decode(NULL, 12, MEC_FRAME_SOF_REQ, &got));
+    TEST_ASSERT_EQUAL_INT(MEC_FRAME_ERR_INVAL, mec_frame_decode(NULL, 12, MEC_FRAME_SOF_REQ, &got));
     TEST_ASSERT_EQUAL_INT(MEC_FRAME_ERR_INVAL,
                           mec_frame_decode(vectors[0].bytes, 12, MEC_FRAME_SOF_REQ, NULL));
 }

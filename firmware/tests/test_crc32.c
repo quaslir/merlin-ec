@@ -1,13 +1,4 @@
 // SPDX-License-Identifier: MIT
-//
-// Host unit tests for the protocol CRC-32 (docs/protocol.md §6):
-// CRC-32/ISO-HDLC, poly 0x04C11DB7 (reflected 0xEDB88320), init 0xFFFFFFFF,
-// refin/refout, xorout 0xFFFFFFFF, check("123456789") = 0xCBF43926.
-//
-// The tests are black-box: they only rely on merlin/crc32.h. Every random
-// case is cross-checked against an independent bit-by-bit reference that
-// lives in this file, so a broken table, a wrong reflection, an off-by-one in
-// the length handling or a word-at-a-time alignment bug all show up.
 
 #include "unity.h"
 
@@ -42,7 +33,10 @@ static uint32_t ref_crc32(const uint8_t *p, size_t len)
 // Deterministic PRNG (xorshift32) so failures are reproducible.
 static uint32_t rng_state;
 
-static void rng_seed(uint32_t s) { rng_state = s ? s : 0x9E3779B9U; }
+static void rng_seed(uint32_t s)
+{
+    rng_state = s ? s : 0x9E3779B9U;
+}
 
 static uint32_t rng(void)
 {
@@ -74,8 +68,13 @@ static uint32_t crc_str_streamed(const char *s)
 
 static uint8_t big_buf[BIG_LEN];
 
-void setUp(void) { rng_seed(0xC0FFEE01U); }
-void tearDown(void) {}
+void setUp(void)
+{
+    rng_seed(0xC0FFEE01U);
+}
+void tearDown(void)
+{
+}
 
 // ---------------------------------------------------------------------------
 // Header contract
@@ -88,8 +87,8 @@ static void test_init_constant_is_all_ones(void)
 
 static void test_final_xors_with_all_ones(void)
 {
-    static const uint32_t v[] = {0x00000000U, 0xFFFFFFFFU, 0x12345678U,
-                                 0x80000001U, 0xDEBB20E3U, 0x340BC6D9U};
+    static const uint32_t v[] = { 0x00000000U, 0xFFFFFFFFU, 0x12345678U,
+                                  0x80000001U, 0xDEBB20E3U, 0x340BC6D9U };
     for (size_t i = 0; i < sizeof v / sizeof v[0]; i++)
         TEST_ASSERT_EQUAL_HEX32(v[i] ^ 0xFFFFFFFFU, mec_crc32_final(v[i]));
 }
@@ -118,9 +117,9 @@ static void test_known_ascii_vectors(void)
         const char *s;
         uint32_t crc;
     } kv[] = {
-        {"a", 0xE8B7BE43U},
-        {"abc", 0x352441C2U},
-        {"The quick brown fox jumps over the lazy dog", 0x414FA339U},
+        { "a", 0xE8B7BE43U },
+        { "abc", 0x352441C2U },
+        { "The quick brown fox jumps over the lazy dog", 0x414FA339U },
     };
     for (size_t i = 0; i < sizeof kv / sizeof kv[0]; i++) {
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(kv[i].crc, crc_str(kv[i].s), kv[i].s);
@@ -238,8 +237,7 @@ static void test_large_buffer_over_64k(void)
 {
     // len is uint64_t: make sure nothing truncates to 16 bits.
     fill_random(big_buf, sizeof big_buf);
-    TEST_ASSERT_EQUAL_HEX32(ref_crc32(big_buf, sizeof big_buf),
-                            mec_crc32(big_buf, sizeof big_buf));
+    TEST_ASSERT_EQUAL_HEX32(ref_crc32(big_buf, sizeof big_buf), mec_crc32(big_buf, sizeof big_buf));
     // Lengths straddling 2^16.
     for (size_t n = 65534; n <= 65538; n++)
         TEST_ASSERT_EQUAL_HEX32(ref_crc32(big_buf, n), mec_crc32(big_buf, n));
@@ -338,7 +336,9 @@ static void test_affine_xor_property(void)
 {
     // CRC is affine over GF(2): crc(a^b) == crc(a) ^ crc(b) ^ crc(0) for
     // equal-length inputs.
-    enum { N = 128 };
+    enum {
+        N = 128
+    };
     uint8_t a[N], b[N], x[N], z[N];
     memset(z, 0, sizeof z);
     for (int trial = 0; trial < 200; trial++) {
@@ -355,7 +355,9 @@ static void test_affine_xor_property(void)
 static void test_detects_every_single_bit_flip_in_frame(void)
 {
     // Full frame worth of CRC-covered bytes (FRAME_MAX 256 - CRC 4).
-    enum { N = 252 };
+    enum {
+        N = 252
+    };
     uint8_t buf[N];
     fill_random(buf, N);
     const uint32_t good = mec_crc32(buf, N);
@@ -370,14 +372,16 @@ static void test_detects_every_single_bit_flip_in_frame(void)
 static void test_detects_all_bursts_up_to_32_bits(void)
 {
     // Any burst of length <= 32 (first and last bit flipped) must be caught.
-    enum { N = 64 };
+    enum {
+        N = 64
+    };
     uint8_t buf[N];
     fill_random(buf, N);
     const uint32_t good = mec_crc32(buf, N);
     for (int trial = 0; trial < 5000; trial++) {
         unsigned blen = 1 + rng() % 32;                // burst length in bits
         unsigned start = rng() % (N * 8U - blen + 1U); // bit offset
-        uint8_t err[N] = {0};
+        uint8_t err[N] = { 0 };
         for (unsigned i = 0; i < blen; i++) {
             int flip = (i == 0 || i == blen - 1) ? 1 : (int)(rng() & 1U);
             if (flip)
@@ -407,7 +411,7 @@ static void test_detects_byte_swap_and_length_change(void)
 
     // Truncation / trailing zero byte must change the CRC (init != 0).
     TEST_ASSERT_NOT_EQUAL(good, mec_crc32(buf, sizeof buf - 1));
-    uint8_t zeros[8] = {0};
+    uint8_t zeros[8] = { 0 };
     TEST_ASSERT_NOT_EQUAL(mec_crc32(zeros, 4), mec_crc32(zeros, 5));
 }
 
@@ -451,7 +455,7 @@ static void test_accepts_any_object_type(void)
 {
     // const void * API: the CRC of a multi-byte object is the CRC of its
     // in-memory bytes.
-    const uint32_t words[3] = {0x01020304U, 0xA5A5A5A5U, 0xFFFFFFFFU};
+    const uint32_t words[3] = { 0x01020304U, 0xA5A5A5A5U, 0xFFFFFFFFU };
     TEST_ASSERT_EQUAL_HEX32(ref_crc32((const uint8_t *)words, sizeof words),
                             mec_crc32(words, sizeof words));
 }
