@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+
+# --- Generic build output ---
+build/
+build-*/
+out/
+*.o
+*.a
+*.so
+*.d
+*.su
+*.map
+*.lst
+
+# --- Firmware (STM32 / Kestrel RTOS) ---
+*.elf
+*.bin
+*.hex
+*.srec
+*.dfu
+*.axf
+
+# --- Linux kernel module ---
+*.ko
+*.mod
+*.mod.c
+*.mod.o
+*.cmd
+.*.cmd
+.tmp_versions/
+Module.symvers
+modules.order
+*.dtbo
+*.dtb
+
+# --- Buildroot ---
+buildroot-external/output/
+dl/
+
+# --- Host tools (Python / Rust) ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+target/
+
+# --- Editors / IDEs / tooling ---
+.vscode/
+.idea/
+*.swp
+*~
+.cache/
+compile_commands.json
+.clangd
+
+# --- OS ---
+.DS_Store
+Thumbs.db
