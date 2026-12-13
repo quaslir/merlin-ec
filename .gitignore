@@ -7,10 +7,14 @@ out/
 *.o
 *.a
 *.so
-*.d
 *.su
 *.map
 *.lst
+
+# Compiler dependency files (*.d) are produced only inside the build output
+# directories above, which are ignored as a whole. There is deliberately no
+# global *.d rule: it would also hide directories such as etc/init.d/,
+# udev/rules.d/ and modprobe.d/ in the Buildroot rootfs overlay.
 
 # --- Firmware (STM32 / Kestrel RTOS) ---
 *.elf
@@ -43,7 +47,7 @@ __pycache__/
 .venv/
 venv/
 *.egg-info/
-target/
+/tools/**/target/
 
 # --- Editors / IDEs / tooling ---
 .vscode/

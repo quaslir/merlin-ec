@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: MIT
+#
+# Builds the merlin-ec firmware (NUCLEO-F303RE, Kestrel RTOS).
+# FetchContent downloads (Kestrel, CMSIS) are cached between runs; the cache
+# key changes whenever firmware/CMakeLists.txt changes (e.g. a Kestrel bump).
+
+name: firmware
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "firmware/**"
+      - ".github/workflows/firmware.yml"
+  pull_request:
+    paths:
+      - "firmware/**"
+      - ".github/workflows/firmware.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.build_type }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [Debug, Release]
+    env:
+      BUILD_DIR: build/firmware
+      FETCHCONTENT_BASE_DIR: ${{ github.workspace }}/build/fetchcontent
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi cmake ninja-build
+          arm-none-eabi-gcc --version
+          cmake --version
+          ninja --version
+
+      - name: Cache FetchContent downloads (_deps)
+        uses: actions/cache@v4
+        with:
+          path: build/fetchcontent
+          key: fetchcontent-${{ runner.os }}-${{ hashFiles('firmware/CMakeLists.txt') }}
+
+      - name: Configure
+        run: >
+          cmake -S firmware -B "$BUILD_DIR" -G Ninja
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DFETCHCONTENT_BASE_DIR="$FETCHCONTENT_BASE_DIR"
+
+      - name: Build
+        run: cmake --build "$BUILD_DIR"
+
+      - name: Size
+        run: arm-none-eabi-size --format=berkeley "$BUILD_DIR/merlin_ec.elf"
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: merlin-ec-firmware-${{ matrix.build_type }}
+          path: |
+            build/firmware/merlin_ec.elf
+            build/firmware/merlin_ec.bin
+            build/firmware/merlin_ec.hex
+            build/firmware/merlin_ec.map
+          if-no-files-found: error
