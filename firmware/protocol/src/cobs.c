@@ -1,6 +1,7 @@
 #include "merlin/cobs.h"
+#include <stddef.h>
 
-int mec_cobs_encode(const uint8_t *in, uint64_t n, uint8_t *out, uint64_t cap)
+int mec_cobs_encode(const uint8_t *in, size_t n, uint8_t *out, size_t cap)
 {
     if ((!in && n > 0) || !out) {
         return MEC_COBS_ERR_INVAL;
@@ -8,11 +9,11 @@ int mec_cobs_encode(const uint8_t *in, uint64_t n, uint8_t *out, uint64_t cap)
     if (cap < 1) {
         return MEC_COBS_ERR_NOSPC;
     }
-    uint64_t code_pos = 0;
-    uint64_t out_pos = 1;
+    size_t code_pos = 0;
+    size_t out_pos = 1;
     uint8_t code = 1;
 
-    for (uint64_t i = 0; i < n; i++) {
+    for (size_t i = 0; i < n; i++) {
         uint8_t byte = in[i];
         if (byte == 0) {
             out[code_pos] = code;
@@ -47,14 +48,14 @@ int mec_cobs_encode(const uint8_t *in, uint64_t n, uint8_t *out, uint64_t cap)
     out[code_pos] = code;
     return out_pos;
 }
-int mec_cobs_decode(const uint8_t *in, uint64_t n, uint8_t *out, uint64_t cap)
+int mec_cobs_decode(const uint8_t *in, size_t n, uint8_t *out, size_t cap)
 {
     if ((!in && n > 0) || !out) {
         return MEC_COBS_ERR_INVAL;
     }
 
-    uint64_t i = 0;
-    uint64_t out_pos = 0;
+    size_t i = 0;
+    size_t out_pos = 0;
     uint8_t code = 0;
     while (i < n) {
         code = in[i++];

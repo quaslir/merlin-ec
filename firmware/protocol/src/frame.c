@@ -1,5 +1,6 @@
 #include "merlin/frame.h"
 #include "merlin/crc32.h"
+#include <stddef.h>
 #include <string.h>
 static void put_le16(uint8_t *p, uint16_t v)
 {
@@ -25,7 +26,7 @@ static uint32_t get_le32(const uint8_t *p)
     return (uint32_t)(p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24));
 }
 
-int mec_frame_encode(const mec_frame_t *frame, uint8_t *buf, uint64_t cap)
+int mec_frame_encode(const mec_frame_t *frame, uint8_t *buf, size_t cap)
 {
     if (!frame || !buf) {
         return MEC_FRAME_ERR_INVAL;

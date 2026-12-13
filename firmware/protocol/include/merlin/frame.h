@@ -1,5 +1,6 @@
 #ifndef FRAME_MERLIN_H
 #define FRAME_MERLIN_H
+#include <stddef.h>
 #include <stdint.h>
 /* Start-of-frame bytes (distinct per direction, protocol.md §5) */
 #define MEC_FRAME_SOF_REQ      0x5AU   /* host -> EC */
@@ -58,7 +59,7 @@ MEC_FRAME_ERR_INVAL = -7
  *   MEC_FRAME_ERR_LEN    frame->len > MEC_FRAME_MAX_PAYLOAD
  *   MEC_FRAME_ERR_NOSPC  cap < 12 + frame->len
  */
-int mec_frame_encode(const mec_frame_t* frame, uint8_t * buf, uint64_t cap);
+int mec_frame_encode(const mec_frame_t* frame, uint8_t * buf, size_t cap);
 
 /*
  * Decode and validate the n bytes at buf. `exp_sof` is the start byte
@@ -76,5 +77,5 @@ int mec_frame_encode(const mec_frame_t* frame, uint8_t * buf, uint64_t cap);
  *   MEC_FRAME_ERR_CRC    rule 5: CRC mismatch
  * Returns MEC_FRAME_OK on success; *frame is then filled in.
  */
-int mec_frame_decode(const uint8_t* buf, uint64_t n, uint8_t exp_sof, mec_frame_t* frame);
+int mec_frame_decode(const uint8_t* buf, size_t n, uint8_t exp_sof, mec_frame_t* frame);
 #endif
