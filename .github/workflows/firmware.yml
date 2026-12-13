@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 #
-# Builds the merlin-ec firmware (NUCLEO-F303RE, Kestrel RTOS).
-# FetchContent downloads (Kestrel, CMSIS) are cached between runs; the cache
-# key changes whenever firmware/CMakeLists.txt changes (e.g. a Kestrel bump).
+# Builds the merlin-ec firmware (NUCLEO-F303RE, Kestrel RTOS) and runs the
+# host unit tests (protocol layer, ASan + UBSan).
+# FetchContent downloads are cached between runs; the cache key changes
+# whenever the corresponding CMakeLists.txt changes (e.g. a Kestrel bump).
 
 name: firmware
 
@@ -72,3 +73,38 @@ jobs:
             build/firmware/merlin_ec.hex
             build/firmware/merlin_ec.map
           if-no-files-found: error
+
+  tests:
+    name: Host unit tests
+    runs-on: ubuntu-24.04
+    env:
+      TEST_DIR: build/tests
+      FETCHCONTENT_BASE_DIR: ${{ github.workspace }}/build/fetchcontent-tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc cmake ninja-build
+          gcc --version
+
+      - name: Cache FetchContent downloads (Unity)
+        uses: actions/cache@v4
+        with:
+          path: build/fetchcontent-tests
+          key: fetchcontent-tests-${{ runner.os }}-${{ hashFiles('firmware/tests/CMakeLists.txt') }}
+
+      - name: Configure
+        run: >
+          cmake -S firmware/tests -B "$TEST_DIR" -G Ninja
+          -DFETCHCONTENT_BASE_DIR="$FETCHCONTENT_BASE_DIR"
+
+      - name: Build
+        run: cmake --build "$TEST_DIR"
+
+      - name: Run all tests (ASan + UBSan)
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir "$TEST_DIR" --output-on-failure
