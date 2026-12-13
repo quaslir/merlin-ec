@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
 #
-# clangd configuration. The firmware's compile_commands.json is written by
-# CMake (CMAKE_EXPORT_COMPILE_COMMANDS) into the build directory, which is
-# not an ancestor of the sources, so clangd has to be told where it is:
+# clangd configuration. compile_commands.json files are written by CMake
+# (CMAKE_EXPORT_COMPILE_COMMANDS) into build directories, which are not
+# ancestors of the sources, so clangd has to be told where they are.
 #
+# Firmware (STM32 image):
 #   cmake -S firmware -B build/firmware -G Ninja
 #
 # clangd must also be started with --query-driver=/usr/bin/arm-none-eabi-*
@@ -11,3 +12,11 @@
 # (see .zed/settings.json).
 CompileFlags:
   CompilationDatabase: build/firmware
+---
+# Protocol library and its host unit tests are built only by the host test
+# project, so their flags (e.g. -I firmware/protocol/include) live there:
+#   cmake -S firmware/tests -B build/tests -G Ninja
+If:
+  PathMatch: firmware/(protocol|tests)/.*
+CompileFlags:
+  CompilationDatabase: build/tests
