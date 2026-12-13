@@ -17,18 +17,27 @@ FetchContent_MakeAvailable(unity)
 
 set(PROTO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../protocol)
 
+set(MERLIN_TEST_CFLAGS
+    -Wall -Wextra -Wshadow -Wundef -Werror
+    -O0 -g -fno-omit-frame-pointer
+    -fsanitize=address,undefined)
+
+# Protocol layer as a host library, shared by all tests.
+add_library(mec_protocol STATIC
+    ${PROTO_DIR}/src/crc32.c
+    ${PROTO_DIR}/src/frame.c)
+target_include_directories(mec_protocol PUBLIC ${PROTO_DIR}/include)
+target_compile_options(mec_protocol PRIVATE ${MERLIN_TEST_CFLAGS})
+target_link_options(mec_protocol PUBLIC -fsanitize=address,undefined)
+
 enable_testing()
 
 function(merlin_add_test name)
     add_executable(${name} ${ARGN})
-    target_include_directories(${name} PRIVATE ${PROTO_DIR}/include)
-    target_compile_options(${name} PRIVATE
-        -Wall -Wextra -Wshadow -Wundef -Werror
-        -O0 -g -fno-omit-frame-pointer
-        -fsanitize=address,undefined)
-    target_link_options(${name} PRIVATE -fsanitize=address,undefined)
-    target_link_libraries(${name} PRIVATE unity)
+    target_compile_options(${name} PRIVATE ${MERLIN_TEST_CFLAGS})
+    target_link_libraries(${name} PRIVATE mec_protocol unity)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
-merlin_add_test(test_crc32 test_crc32.c ${PROTO_DIR}/src/crc32.c)
+merlin_add_test(test_crc32 test_crc32.c)
+merlin_add_test(test_frame test_frame.c)
