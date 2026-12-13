@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+#
+# clangd configuration. The firmware's compile_commands.json is written by
+# CMake (CMAKE_EXPORT_COMPILE_COMMANDS) into the build directory, which is
+# not an ancestor of the sources, so clangd has to be told where it is:
+#
+#   cmake -S firmware -B build/firmware -G Ninja
+#
+# clangd must also be started with --query-driver=/usr/bin/arm-none-eabi-*
+# so it asks arm-none-eabi-gcc for its target and newlib system headers
+# (see .zed/settings.json).
+CompileFlags:
+  CompilationDatabase: build/firmware

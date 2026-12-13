@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+#
+# clang-format style for the merlin-ec firmware (C, C11).
+#
+# Linux-kernel-like, with the differences this repository uses:
+#   - 4-space indentation, no tabs (kernel: 8-wide tabs)
+#   - 100 columns (kernel: 80)
+#   - trailing comments aligned (kernel: not aligned)
+#
+# linux/ has its own .clang-format, a copy of the kernel's, which takes
+# precedence for everything under linux/.
+---
+Language: Cpp
+BasedOnStyle: LLVM
+
+# Indentation
+IndentWidth: 4
+ContinuationIndentWidth: 4
+TabWidth: 4
+UseTab: Never
+IndentCaseLabels: false
+IndentGotoLabels: false
+IndentPPDirectives: None
+ColumnLimit: 100
+
+# Braces: own line for function definitions only ("K&R / kernel")
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterCaseLabel: false
+  AfterControlStatement: Never
+  AfterEnum: false
+  AfterFunction: true
+  AfterStruct: false
+  AfterUnion: false
+  AfterExternBlock: false
+  BeforeElse: false
+  BeforeWhile: false
+  IndentBraces: false
+  SplitEmptyFunction: true
+  SplitEmptyRecord: true
+
+# Never squeeze bodies onto one line
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortEnumsOnASingleLine: false
+
+# Alignment
+AlignTrailingComments:
+  Kind: Always
+  OverEmptyLines: 0
+AlignEscapedNewlines: Left
+AlignOperands: Align
+AlignAfterOpenBracket: Align
+AlignConsecutiveMacros: None
+AlignConsecutiveAssignments: None
+AlignConsecutiveDeclarations: None
+
+# Pointers, spaces
+PointerAlignment: Right
+DerivePointerAlignment: false
+SpaceAfterCStyleCast: false
+SpaceBeforeParens: ControlStatementsExceptControlMacros
+Cpp11BracedListStyle: false
+
+# Breaking
+BreakBeforeBinaryOperators: None
+BreakBeforeTernaryOperators: false
+BreakStringLiterals: false
+AlwaysBreakBeforeMultilineStrings: false
+BinPackArguments: true
+BinPackParameters: true
+PenaltyReturnTypeOnItsOwnLine: 60
+
+# Comments and blank lines: keep hand-written layout
+ReflowComments: false
+MaxEmptyLinesToKeep: 1
+KeepEmptyLines:
+  AtStartOfBlock: false
+
+# Includes: keep the order the author chose (as the kernel does)
+SortIncludes: Never
+IncludeBlocks: Preserve
+...

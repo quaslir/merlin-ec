@@ -55,8 +55,9 @@ venv/
 *.swp
 *~
 .cache/
+# compile_commands.json is generated into build/firmware/ and found through
+# .clangd (CompilationDatabase); .clangd and .zed/settings.json are shared.
 compile_commands.json
-.clangd
 
 # --- OS ---
 .DS_Store

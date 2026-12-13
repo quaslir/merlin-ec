@@ -6,7 +6,6 @@
  *   1. enable the FPU (CP10/CP11 full access)
  *   2. copy .data initial values from FLASH to RAM
  *   3. zero .bss
- *   4. run static constructors (__libc_init_array)
  *   5. call main()
  *
  * Every handler that is not implemented elsewhere falls back to
@@ -34,7 +33,6 @@ extern uint32_t _sbss;   /* .bss start                           */
 extern uint32_t _ebss;   /* .bss end                             */
 
 int main(void);
-void __libc_init_array(void);
 void Reset_Handler(void);
 void Default_Handler(void);
 
@@ -60,10 +58,6 @@ void Reset_Handler(void)
         *dst++ = 0U;
     }
 
-    /* 4. Run static constructors and newlib init. Needs .init_array
-     *    from the linker script; FPU is already on at this point. */
-    __libc_init_array();
-
     /* 5. Enter the application. */
     (void)main();
     /* main() must never return on a microcontroller. */
@@ -82,8 +76,6 @@ void Default_Handler(void)
 }
 
 #define WEAK_ALIAS __attribute__((weak, alias("Default_Handler")))
-
-
 
 /* Cortex-M4 system exceptions */
 void NMI_Handler(void) WEAK_ALIAS;

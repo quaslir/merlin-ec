@@ -1,0 +1,40 @@
+#include "kestrel/time.h"
+#include "kestrel/task.h"
+#include "clock.h"
+#include "gpio.h"
+#include "board.h"
+#include "systick.h"
+#include <stddef.h>
+static void blink_task(void *arg)
+{
+    (void)arg;
+    uint32_t last = kestrel_get_ticks();
+    bool on = false;
+    for (;;) {
+        (void)kestrel_delay_until(&last, 500);
+        on = !on;
+        gpio_put(BOARD_LED_PORT, BOARD_LED_PIN, on);
+    }
+}
+
+static void ErrorHandler(void)
+{
+    for (;;) {
+        __asm volatile("wfi");
+    }
+}
+
+int main(void)
+{
+    if (clock_setup_72MHz() != CLOCK_OK) {
+        ErrorHandler();
+    }
+
+    systick_init(SystemCoreClock);
+
+    gpio_enable_port(BOARD_LED_PORT);
+    gpio_set_mode(BOARD_LED_PORT, BOARD_LED_PIN, GPIO_MODE_OUTPUT);
+
+    kestrel_new_task(blink_task, NULL, 1);
+    kestrel_start();
+}
