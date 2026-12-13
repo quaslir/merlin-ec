@@ -47,6 +47,7 @@ set(KESTREL_LINKER_SCRIPT  ${MERLIN_APP_DIR}/stm32f303re.ld
 
 set(MERLIN_APP_SOURCES
     ${MERLIN_APP_DIR}/main.c
+    ${MERLIN_APP_DIR}/uart_rx.c
 )
 
 set(MERLIN_OPENOCD_ARGS "-f;board/st_nucleo_f3.cfg"
