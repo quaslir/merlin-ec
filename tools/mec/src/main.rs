@@ -3,7 +3,7 @@ mod frame;
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand};
 use serialport::SerialPort;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
 use crate::frame::{Frame, SOF_REQ, VERSION};
@@ -29,12 +29,10 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Send PING and expect the same payload back
-    Ping {
-        /// Payload text
-        #[arg(default_value = "")]
-        text: String,
-    },
+    /// Echo text through the EC (PING, 0x04)
+    Ping { text: String },
+    /// Query EC capabilities (GET_FEATURES, 0x03)
+    Features,
 }
 
 fn open(cli: &Cli) -> Result<Box<dyn serialport::SerialPort>> {
@@ -130,11 +128,58 @@ fn cmd_ping(port: &mut dyn SerialPort, text: &str) -> Result<()> {
     Ok(())
 }
 
+fn cmd_features(port: &mut dyn SerialPort) -> Result<()> {
+    let req = Frame {
+        sof: SOF_REQ,
+        ver: VERSION,
+        cmd: 0x03,
+        seq: 1,
+        status: 0,
+        flags: 0,
+        payload: Vec::new(),
+    };
+
+    let t = Instant::now();
+    send(port, &req)?;
+    let resp = recv(port)?;
+    let rtt = t.elapsed();
+    if resp.cmd != req.cmd {
+        bail!("cmd mismatch: sent {:#04x}, got {:#04x}", req.cmd, resp.cmd);
+    }
+    if resp.seq != req.seq {
+        bail!("seq mismatch: sent {}, got {}", req.seq, resp.seq);
+    }
+    if resp.status != 0 {
+        bail!("EC returned status {:#04x}", resp.status);
+    }
+    if resp.payload.len() != 16 {
+        bail!(
+            "GET_FEATURES: expected 16 bytes, got {}",
+            resp.payload.len()
+        );
+    }
+
+    let features = u64::from_le_bytes(resp.payload[0..8].try_into()?);
+    let frame_max = u16::from_le_bytes(resp.payload[8..10].try_into()?);
+    let payload_max = u16::from_le_bytes(resp.payload[10..12].try_into()?);
+    let gpio = resp.payload[12];
+    let adc = resp.payload[13];
+    let dac = resp.payload[14];
+
+    println!("features    = {:#018x}", features);
+    println!("frame_max   = {}", frame_max);
+    println!("payload_max = {}", payload_max);
+    println!("gpio={} adc={} dac={}", gpio, adc, dac);
+    println!("rtt         = {:?}", rtt);
+
+    Ok(())
+}
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut port = open(&cli)?;
     match cli.command {
         Command::Ping { text } => cmd_ping(port.as_mut(), &text)?,
+        Command::Features => cmd_features(port.as_mut())?,
     }
 
     Ok(())

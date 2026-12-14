@@ -5,8 +5,12 @@
 #include "merlin/status.h"
 #include <stdint.h>
 #include <stddef.h>
-static const mec_cmd_entry_t cmd_table[] = { {
+static const mec_cmd_entry_t cmd_table[] = {
+    {
     .cmd = MEC_CMD_PING, .min_len = 0, .max_len = MEC_FRAME_MAX_PAYLOAD, .handler = cmd_ping
+},
+{
+    .cmd = MEC_CMD_GET_FEATURES, .min_len = 0, .max_len = 0, .handler = cmd_get_features
 }
 };
 
