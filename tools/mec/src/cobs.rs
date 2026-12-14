@@ -37,7 +37,7 @@ pub fn encode(input: &[u8]) -> Vec<u8> {
 pub fn decode(input: &[u8]) -> Result<Vec<u8>, CobsError> {
     let mut out = Vec::with_capacity(input.len());
     let mut i = 0;
-    let mut code = 0;
+    let mut code;
     while i < input.len() {
         code = input[i];
         i += 1;
@@ -220,7 +220,9 @@ mod tests {
 
     #[test]
     fn get_version_request_frame() {
-        let frame = [0x5A, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0xC6, 0xC1, 0x8F, 0xF1];
+        let frame = [
+            0x5A, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0xC6, 0xC1, 0x8F, 0xF1,
+        ];
         let wire = [
             0x05, 0x5A, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x05, 0xC6, 0xC1, 0x8F, 0xF1,
         ];
@@ -241,7 +243,11 @@ mod tests {
             inputs.push(vec![0x42; len]);
             inputs.push(vec![0x00; len]);
             for k in [2, 3, 254, 255, 256] {
-                inputs.push((0..len).map(|i| if i % k == k - 1 { 0 } else { 0x42 }).collect());
+                inputs.push(
+                    (0..len)
+                        .map(|i| if i % k == k - 1 { 0 } else { 0x42 })
+                        .collect(),
+                );
             }
             inputs.push((0..len).map(|_| rng.byte()).collect());
         }
@@ -334,7 +340,11 @@ mod tests {
         // encoded = 04 11 22 33 03 44 55; block boundaries at 0, 4, 7.
         assert_eq!(encoded, [0x04, 0x11, 0x22, 0x33, 0x03, 0x44, 0x55]);
         for cut in [1, 2, 3, 5, 6] {
-            assert_eq!(decode(&encoded[..cut]), Err(CobsError::Trunc), "cut at {cut}");
+            assert_eq!(
+                decode(&encoded[..cut]),
+                Err(CobsError::Trunc),
+                "cut at {cut}"
+            );
         }
     }
 
