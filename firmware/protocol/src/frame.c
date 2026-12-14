@@ -49,7 +49,7 @@ int mec_frame_encode(const mec_frame_t *frame, uint8_t *buf, size_t cap)
     put_le32(buf + MEC_FRAME_OFF_PAYLOAD + frame->len, crc);
     return MEC_FRAME_HDR_LEN + frame->len + MEC_FRAME_CRC_LEN;
 }
-int mec_frame_decode(const uint8_t *buf, uint64_t n, uint8_t exp_sof, mec_frame_t *frame)
+int mec_frame_decode(const uint8_t *buf, size_t n, uint8_t exp_sof, mec_frame_t *frame)
 {
     if (!buf || !frame) {
         return MEC_FRAME_ERR_INVAL;
