@@ -11,6 +11,8 @@ static const mec_cmd_entry_t cmd_table[] = {
 },
 {
     .cmd = MEC_CMD_GET_FEATURES, .min_len = 0, .max_len = 0, .handler = cmd_get_features
+}, {
+    .cmd = MEC_CMD_GET_VERSION, .min_len = 0, .max_len = 0, .handler = cmd_get_version
 }
 };
 

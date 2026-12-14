@@ -3,7 +3,7 @@ mod frame;
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand};
 use serialport::SerialPort;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::time::{Duration, Instant};
 
 use crate::frame::{Frame, SOF_REQ, VERSION};
@@ -33,6 +33,8 @@ enum Command {
     Ping { text: String },
     /// Query EC capabilities (GET_FEATURES, 0x03)
     Features,
+    /// Query protocol and firmware version (GET_VERSION, 0x01)
+    Version,
 }
 
 fn open(cli: &Cli) -> Result<Box<dyn serialport::SerialPort>> {
@@ -81,6 +83,20 @@ fn recv(port: &mut dyn SerialPort) -> Result<Frame> {
     Ok(frame)
 }
 
+fn check_res(req: &Frame, resp: &Frame) -> Result<()> {
+    if resp.cmd != req.cmd {
+        bail!("cmd mismatch: sent {:#04x}, got {:#04x}", req.cmd, resp.cmd);
+    }
+    if resp.seq != req.seq {
+        bail!("seq mismatch: sent {}, got {}", req.seq, resp.seq);
+    }
+    if resp.status != 0 {
+        bail!("EC returned status {:#04x}", resp.status);
+    }
+
+    Ok(())
+}
+
 fn cmd_ping(port: &mut dyn SerialPort, text: &str) -> Result<()> {
     let req = Frame {
         sof: SOF_REQ,
@@ -98,15 +114,7 @@ fn cmd_ping(port: &mut dyn SerialPort, text: &str) -> Result<()> {
 
     let rtt = t.elapsed();
 
-    if resp.cmd != req.cmd {
-        bail!("cmd mismatch: sent {:#04x}, got {:#04x}", req.cmd, resp.cmd);
-    }
-    if resp.seq != req.seq {
-        bail!("seq mismatch: sent {}, got {}", req.seq, resp.seq);
-    }
-    if resp.status != 0 {
-        bail!("EC returned status {:#04x}", resp.status);
-    }
+    check_res(&req, &resp)?;
     if resp.payload != req.payload {
         bail!(
             "payload mismatch: sent {} bytes {:02x?}, got {} bytes {:02x?}",
@@ -143,15 +151,7 @@ fn cmd_features(port: &mut dyn SerialPort) -> Result<()> {
     send(port, &req)?;
     let resp = recv(port)?;
     let rtt = t.elapsed();
-    if resp.cmd != req.cmd {
-        bail!("cmd mismatch: sent {:#04x}, got {:#04x}", req.cmd, resp.cmd);
-    }
-    if resp.seq != req.seq {
-        bail!("seq mismatch: sent {}, got {}", req.seq, resp.seq);
-    }
-    if resp.status != 0 {
-        bail!("EC returned status {:#04x}", resp.status);
-    }
+    check_res(&req, &resp)?;
     if resp.payload.len() != 16 {
         bail!(
             "GET_FEATURES: expected 16 bytes, got {}",
@@ -174,12 +174,68 @@ fn cmd_features(port: &mut dyn SerialPort) -> Result<()> {
 
     Ok(())
 }
+
+fn cmd_version(port: &mut dyn SerialPort) -> Result<()> {
+    let req = Frame {
+        cmd: 0x01,
+        sof: SOF_REQ,
+        seq: 0,
+        ver: VERSION,
+        status: 0,
+        flags: 0,
+        payload: Vec::new(),
+    };
+    let t = Instant::now();
+    send(port, &req)?;
+    let resp = recv(port)?;
+    let rtt = t.elapsed();
+    check_res(&req, &resp)?;
+
+    if resp.payload.len() != 44 {
+        bail!("GET_VERSION: expected 44 bytes, got {}", resp.payload.len());
+    }
+
+    let proto_major = resp.payload[0];
+    let proto_minor = resp.payload[1];
+    let image = resp.payload[2];
+    let slot = resp.payload[3];
+    let major = resp.payload[4];
+    let minor = resp.payload[5];
+
+    let fw_patch = u16::from_le_bytes(resp.payload[6..8].try_into()?);
+    let boot_id = u32::from_le_bytes(resp.payload[8..12].try_into()?);
+    let uptime_ms = u32::from_le_bytes(resp.payload[12..16].try_into()?);
+
+    let reset_cause = resp.payload[16];
+    let build_raw = String::from_utf8_lossy(&resp.payload[20..44]);
+    let build_id = build_raw.trim_matches('\0');
+
+    let image_name = match image {
+        0 => "bootloader",
+        1 => "app",
+        _ => "unknown",
+    };
+
+    println!("protocol  = {}.{}", proto_major, proto_minor);
+    println!(
+        "firmware  = {}.{}.{} ({}, slot {})",
+        major, minor, fw_patch, image_name, slot
+    );
+    println!("build     = {}", build_id);
+    println!("uptime    = {:.3} s", uptime_ms as f64 / 1000.0);
+    println!("boot_id   = {:#010x}", boot_id);
+    println!("reset     = {:#04x}", reset_cause);
+    println!("rtt       = {:?}", rtt);
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut port = open(&cli)?;
     match cli.command {
         Command::Ping { text } => cmd_ping(port.as_mut(), &text)?,
         Command::Features => cmd_features(port.as_mut())?,
+        Command::Version => cmd_version(port.as_mut())?,
     }
 
     Ok(())
