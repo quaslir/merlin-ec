@@ -5,5 +5,5 @@ edition = "2024"
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
+crc = "3.4.0"
 serialport = "4.10.1"
-src = "0.0.6"
