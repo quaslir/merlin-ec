@@ -1,6 +1,7 @@
 #include "kestrel/time.h"
 #include "kestrel/task.h"
 #include "proto_task.h"
+#include "reset_cause.h"
 #include "clock.h"
 #include "gpio.h"
 #include "board.h"
@@ -12,6 +13,7 @@
 #include <stdint.h>
 static void blink_task(void *arg)
 {
+    reset_cause_init();
     (void)arg;
     uint32_t last = kestrel_get_ticks();
     bool on = false;

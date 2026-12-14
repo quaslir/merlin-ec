@@ -4,6 +4,7 @@
 #include "merlin/frame.h"
 #include "merlin/status.h"
 #include "merlin/version.h"
+#include "reset_cause.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -71,7 +72,7 @@ uint8_t cmd_get_version(const mec_frame_t* req, mec_frame_t* resp) {
     resp->payload[VER_OFF_SLOT] = 0;
     resp->payload[VER_OFF_FW_MAJOR] = FW_VERSION_MAJOR;
     resp->payload[VER_OFF_FW_MINOR] = FW_VERSION_MINOR;
-
+    resp->payload[VER_OFF_RESET_CAUSE] = reset_cause_get();
     mec_put_u16_le(resp->payload + VER_OFF_FW_PATCH, FW_VERSION_PATCH);
     mec_put_u32_le(resp->payload + VER_OFF_UPTIME_MS, kestrel_get_ticks());
 
