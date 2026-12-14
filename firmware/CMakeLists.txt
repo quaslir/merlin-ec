@@ -51,10 +51,15 @@ set(KESTREL_LINKER_SCRIPT  ${MERLIN_APP_DIR}/stm32f303re.ld
         ${MERLIN_APP_DIR}/main.c
         ${MERLIN_APP_DIR}/uart_rx.c
         ${MERLIN_APP_DIR}/proto_task.c
+        ${MERLIN_APP_DIR}/dispatch.c
+        ${MERLIN_APP_DIR}/cmd_core.c
         # Protocol core: same sources as the host tests (firmware/tests).
         ${MERLIN_PROTO_DIR}/src/crc32.c
         ${MERLIN_PROTO_DIR}/src/frame.c
-        ${MERLIN_PROTO_DIR}/src/cobs.c)
+        ${MERLIN_PROTO_DIR}/src/cobs.c
+
+
+        )
 
 set(MERLIN_OPENOCD_ARGS "-f;board/st_nucleo_f3.cfg"
     CACHE STRING "OpenOCD arguments for the flash and debug targets")
