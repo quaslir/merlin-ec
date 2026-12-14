@@ -118,7 +118,9 @@ mod tests {
             status: 0x00,
             flags: 0x00,
             payload: &[],
-            bytes: &[0x5A, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0xC6, 0xC1, 0x8F, 0xF1],
+            bytes: &[
+                0x5A, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0xC6, 0xC1, 0x8F, 0xF1,
+            ],
         },
         Vector {
             name: "2 IDLE placeholder",
@@ -128,7 +130,9 @@ mod tests {
             status: 0x02,
             flags: 0x03,
             payload: &[],
-            bytes: &[0xA5, 0x01, 0x00, 0x00, 0x02, 0x03, 0x00, 0x00, 0xE7, 0x4B, 0xB7, 0x89],
+            bytes: &[
+                0xA5, 0x01, 0x00, 0x00, 0x02, 0x03, 0x00, 0x00, 0xE7, 0x4B, 0xB7, 0x89,
+            ],
         },
         Vector {
             name: "3 GPIO_SET request",
@@ -139,8 +143,8 @@ mod tests {
             flags: 0x00,
             payload: &[1, 0, 0, 0, 1, 0, 0, 0],
             bytes: &[
-                0x5A, 0x01, 0x13, 0x02, 0x00, 0x00, 0x08, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-                0x00, 0x00, 0x00, 0x06, 0x69, 0xE4, 0x74,
+                0x5A, 0x01, 0x13, 0x02, 0x00, 0x00, 0x08, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00,
+                0x00, 0x00, 0x06, 0x69, 0xE4, 0x74,
             ],
         },
         Vector {
@@ -151,7 +155,9 @@ mod tests {
             status: 0x01,
             flags: 0x00,
             payload: &[],
-            bytes: &[0xA5, 0x01, 0x13, 0x02, 0x01, 0x00, 0x00, 0x00, 0x05, 0x79, 0xC6, 0x66],
+            bytes: &[
+                0xA5, 0x01, 0x13, 0x02, 0x01, 0x00, 0x00, 0x00, 0x05, 0x79, 0xC6, 0x66,
+            ],
         },
         Vector {
             name: "5 GPIO_SET response OK",
@@ -161,7 +167,9 @@ mod tests {
             status: 0x00,
             flags: 0x00,
             payload: &[],
-            bytes: &[0xA5, 0x01, 0x13, 0x02, 0x00, 0x00, 0x00, 0x00, 0x60, 0x1E, 0x7A, 0xDE],
+            bytes: &[
+                0xA5, 0x01, 0x13, 0x02, 0x00, 0x00, 0x00, 0x00, 0x60, 0x1E, 0x7A, 0xDE,
+            ],
         },
         Vector {
             name: "6 IRQ_ACK request",
@@ -172,8 +180,8 @@ mod tests {
             flags: 0x00,
             payload: &[2, 0, 0, 0, 2, 0, 0, 0],
             bytes: &[
-                0x5A, 0x01, 0x21, 0x03, 0x00, 0x00, 0x08, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02,
-                0x00, 0x00, 0x00, 0x97, 0x98, 0xF0, 0x7F,
+                0x5A, 0x01, 0x21, 0x03, 0x00, 0x00, 0x08, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x00,
+                0x00, 0x00, 0x97, 0x98, 0xF0, 0x7F,
             ],
         },
     ];
@@ -215,10 +223,24 @@ mod tests {
         len: u16,
         payload: &[u8],
     ) -> Vec<u8> {
-        let mut out = vec![sof, ver, cmd, seq, status, flags, len as u8, (len >> 8) as u8];
+        let mut out = vec![
+            sof,
+            ver,
+            cmd,
+            seq,
+            status,
+            flags,
+            len as u8,
+            (len >> 8) as u8,
+        ];
         out.extend_from_slice(payload);
         let crc = CRC32.checksum(&out);
-        out.extend_from_slice(&[crc as u8, (crc >> 8) as u8, (crc >> 16) as u8, (crc >> 24) as u8]);
+        out.extend_from_slice(&[
+            crc as u8,
+            (crc >> 8) as u8,
+            (crc >> 16) as u8,
+            (crc >> 24) as u8,
+        ]);
         out
     }
 
@@ -276,7 +298,11 @@ mod tests {
         for len in 0..=PAYLOAD_MAX {
             let mut f = VECTORS[0].frame();
             f.payload = vec![0x42; len];
-            assert_eq!(f.encode().unwrap().len(), HDR_SIZE + len + CRC_SIZE, "len {len}");
+            assert_eq!(
+                f.encode().unwrap().len(),
+                HDR_SIZE + len + CRC_SIZE,
+                "len {len}"
+            );
         }
     }
 
@@ -370,7 +396,11 @@ mod tests {
         // The CRC is valid, so only ver is wrong.
         for ver in [0, 2, 0xFF] {
             let buf = build_frame(SOF_REQ, ver, 0x01, 1, 0, 0, 0, &[]);
-            assert_eq!(decode(&buf, SOF_REQ), Err(FrameError::BadVersion), "ver {ver}");
+            assert_eq!(
+                decode(&buf, SOF_REQ),
+                Err(FrameError::BadVersion),
+                "ver {ver}"
+            );
         }
     }
 
@@ -393,7 +423,11 @@ mod tests {
         // §15: "truncation at every length must be rejected".
         let v = gpio_set();
         for n in 0..v.bytes.len() {
-            assert_eq!(decode(&v.bytes[..n], SOF_REQ), Err(FrameError::TooShort), "n {n}");
+            assert_eq!(
+                decode(&v.bytes[..n], SOF_REQ),
+                Err(FrameError::TooShort),
+                "n {n}"
+            );
         }
     }
 
@@ -455,7 +489,10 @@ mod tests {
         assert_eq!(decode(&buf, SOF_REQ), Err(FrameError::BadLen));
 
         // Short AND (therefore) bad CRC -> short.
-        assert_eq!(decode(&gpio_set().bytes[..19], SOF_REQ), Err(FrameError::TooShort));
+        assert_eq!(
+            decode(&gpio_set().bytes[..19], SOF_REQ),
+            Err(FrameError::TooShort)
+        );
     }
 
     #[test]
@@ -489,7 +526,11 @@ mod tests {
         for _ in 0..1000 {
             let len = (rng.next() as usize) % (PAYLOAD_MAX + 1);
             let f = Frame {
-                sof: if rng.next() & 1 == 1 { SOF_REQ } else { SOF_RESP },
+                sof: if rng.next() & 1 == 1 {
+                    SOF_REQ
+                } else {
+                    SOF_RESP
+                },
                 ver: VERSION,
                 cmd: rng.byte(),
                 seq: rng.byte(),
@@ -497,8 +538,9 @@ mod tests {
                 flags: rng.byte(),
                 payload: (0..len).map(|_| rng.byte()).collect(),
             };
-            let want =
-                build_frame(f.sof, 1, f.cmd, f.seq, f.status, f.flags, len as u16, &f.payload);
+            let want = build_frame(
+                f.sof, 1, f.cmd, f.seq, f.status, f.flags, len as u16, &f.payload,
+            );
 
             let wire = f.encode().unwrap();
             assert_eq!(wire, want);

@@ -3,7 +3,7 @@ mod frame;
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand};
 use serialport::SerialPort;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::time::{Duration, Instant};
 
 use crate::frame::{Frame, SOF_REQ, VERSION};
@@ -71,7 +71,7 @@ fn recv(port: &mut dyn SerialPort) -> Result<Frame> {
             break;
         }
 
-        if acc.len() >= 259 {
+        if acc.len() >= cobs::max_encoded_len(frame::FRAME_MAX) {
             bail!("frame too long");
         }
         acc.push(buf[0]);

@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+#
+# Lints (rustfmt, clippy), builds the `mec` host CLI (tools/mec, Rust) and
+# runs its unit tests (COBS framing, CRC32 frame encode/decode).
+# Cargo registry and target directories are cached by Swatinem/rust-cache,
+# keyed on Cargo.lock and the toolchain version.
+
+name: mec
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/mec/**"
+      - ".github/workflows/mec.yml"
+  pull_request:
+    paths:
+      - "tools/mec/**"
+      - ".github/workflows/mec.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: tools/mec
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+
+      # serialport links against libudev on Linux.
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libudev-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/mec
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Build
+        run: cargo build --locked --all-targets
+
+      - name: Run tests
+        run: cargo test --locked

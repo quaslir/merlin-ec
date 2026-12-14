@@ -12,6 +12,12 @@ fn reopen_block(out: &mut Vec<u8>, code: &mut u8, code_idx: &mut usize) {
     *code = 1;
 }
 
+/// Worst-case COBS encoded length of `n` raw bytes, without the trailing
+/// 0x00 delimiter. Mirrors `MEC_COBS_MAX_ENC` in the firmware.
+pub const fn max_encoded_len(n: usize) -> usize {
+    n + n / 254 + 1
+}
+
 pub fn encode(input: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(input.len() + input.len() / 254 + 2);
     let mut code_idx: usize = 0;
@@ -275,7 +281,7 @@ mod tests {
         for raw in interesting_inputs() {
             let n = raw.len();
             let got = encode(&raw).len();
-            let max = n + 1 + n / 254;
+            let max = max_encoded_len(n);
             assert!(got > n && got <= max, "len {n}: encoded {got}, max {max}");
         }
     }
