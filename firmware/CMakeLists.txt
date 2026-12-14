@@ -45,9 +45,16 @@ set(KESTREL_STARTUP_SOURCE ${MERLIN_APP_DIR}/startup_stm32f303re.c
 set(KESTREL_LINKER_SCRIPT  ${MERLIN_APP_DIR}/stm32f303re.ld
     CACHE FILEPATH "Linker script")
 
-set(MERLIN_APP_SOURCES
-    ${MERLIN_APP_DIR}/main.c
-)
+    set(MERLIN_PROTO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/protocol)
+
+    set(MERLIN_APP_SOURCES
+        ${MERLIN_APP_DIR}/main.c
+        ${MERLIN_APP_DIR}/uart_rx.c
+        ${MERLIN_APP_DIR}/proto_task.c
+        # Protocol core: same sources as the host tests (firmware/tests).
+        ${MERLIN_PROTO_DIR}/src/crc32.c
+        ${MERLIN_PROTO_DIR}/src/frame.c
+        ${MERLIN_PROTO_DIR}/src/cobs.c)
 
 set(MERLIN_OPENOCD_ARGS "-f;board/st_nucleo_f3.cfg"
     CACHE STRING "OpenOCD arguments for the flash and debug targets")
@@ -88,8 +95,9 @@ FetchContent_MakeAvailable(kestrel)
 # Application image: merlin_ec.elf (+ .bin, .hex, .map, size report)
 # ---------------------------------------------------------------------------
 kestrel_add_firmware(merlin_ec ${MERLIN_APP_SOURCES})
-target_include_directories(merlin_ec PRIVATE ${MERLIN_APP_DIR})
-
+target_include_directories(merlin_ec PRIVATE
+    ${MERLIN_APP_DIR}
+    ${MERLIN_PROTO_DIR}/include)
 # ---------------------------------------------------------------------------
 # flash / debug
 # ---------------------------------------------------------------------------

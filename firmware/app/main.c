@@ -1,10 +1,15 @@
 #include "kestrel/time.h"
 #include "kestrel/task.h"
+#include "proto_task.h"
 #include "clock.h"
 #include "gpio.h"
 #include "board.h"
 #include "systick.h"
+#include "uart.h"
+#include "uart_rx.h"
 #include <stddef.h>
+#include <stddef.h>
+#include <stdint.h>
 static void blink_task(void *arg)
 {
     (void)arg;
@@ -16,6 +21,7 @@ static void blink_task(void *arg)
         gpio_put(BOARD_LED_PORT, BOARD_LED_PIN, on);
     }
 }
+
 
 static void ErrorHandler(void)
 {
@@ -31,10 +37,11 @@ int main(void)
     }
 
     systick_init(SystemCoreClock);
-
+    uart_rx_init(115200);
     gpio_enable_port(BOARD_LED_PORT);
     gpio_set_mode(BOARD_LED_PORT, BOARD_LED_PIN, GPIO_MODE_OUTPUT);
 
     kestrel_new_task(blink_task, NULL, 1);
+    kestrel_new_task(proto_task, NULL, 2);
     kestrel_start();
 }
