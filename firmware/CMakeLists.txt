@@ -56,8 +56,10 @@ set(MERLIN_APP_SOURCES
     ${MERLIN_APP_DIR}/main.c
     # drivers
     ${MERLIN_APP_DIR}/drivers/uart_rx.c
+     ${MERLIN_APP_DIR}/drivers/adc.c
     # system
     ${MERLIN_APP_DIR}/system/reset_cause.c
+    ${MERLIN_APP_DIR}/system/boot_id.c
     # proto
     ${MERLIN_APP_DIR}/proto/proto_task.c
     ${MERLIN_APP_DIR}/proto/dispatch.c
