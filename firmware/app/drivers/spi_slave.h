@@ -3,5 +3,4 @@
 
 void spi_slave_init(void);
 
-void spi_slave_preload_test(void);
 #endif

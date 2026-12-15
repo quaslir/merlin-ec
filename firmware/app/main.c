@@ -44,7 +44,6 @@ int main(void)
     systick_init(SystemCoreClock);
     uart_rx_init(115200);
     spi_slave_init();
-    spi_slave_preload_test();
     spi_master_test_init();
     gpio_enable_port(BOARD_LED_PORT);
     gpio_set_mode(BOARD_LED_PORT, BOARD_LED_PIN, GPIO_MODE_OUTPUT);
