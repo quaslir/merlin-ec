@@ -1,4 +1,5 @@
 mod cobs;
+mod commands;
 mod frame;
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand};
@@ -6,7 +7,9 @@ use serialport::SerialPort;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
+use crate::commands::{CMD_GET_FEATURES, CMD_GET_VERSION, CMD_PING};
 use crate::frame::{Frame, SOF_REQ, VERSION};
+
 /// Host tool for the Merlin embedded controller.
 #[derive(Parser)]
 #[command(version, about)]
@@ -37,6 +40,75 @@ enum Command {
     Version,
 }
 
+struct Link {
+    port: Box<dyn SerialPort>,
+    seq: u8,
+}
+
+impl Link {
+    fn send(&mut self, frame: &Frame) -> Result<()> {
+        let encoded = frame.encode().map_err(|e| anyhow!("{e:?}"))?;
+        let mut buf = cobs::encode(&encoded);
+        buf.push(0);
+        self.port.write_all(&buf).map_err(|e| anyhow!("{e:?}"))?;
+        Ok(())
+    }
+
+    fn recv(&mut self) -> Result<Frame> {
+        let mut buf = [0u8; 1];
+        let mut acc = Vec::new();
+        loop {
+            match self.port.read_exact(&mut buf) {
+                Ok(()) => {}
+                Err(e) => match e.kind() {
+                    std::io::ErrorKind::TimedOut => bail!("no response"),
+                    _ => return Err(e.into()),
+                },
+            }
+            if buf[0] == 0x00 && acc.is_empty() {
+                continue;
+            } else if buf[0] == 0x00 {
+                break;
+            }
+
+            if acc.len() >= cobs::max_encoded_len(frame::FRAME_MAX) {
+                bail!("frame too long");
+            }
+            acc.push(buf[0]);
+        }
+
+        let frame_cobs_decoded = cobs::decode(&acc).map_err(|e| anyhow!("{e:?}"))?;
+        let frame =
+            frame::decode(&frame_cobs_decoded, frame::SOF_RESP).map_err(|e| anyhow!("{e:?}"))?;
+        Ok(frame)
+    }
+
+    fn transact(&mut self, cmd: u8, payload: Vec<u8>) -> Result<(Frame, Duration)> {
+        let seq = self.seq;
+        self.seq = self.seq.wrapping_add(1);
+        let req = Frame {
+            sof: SOF_REQ,
+            ver: VERSION,
+            cmd,
+            seq: seq,
+            status: 0,
+            flags: 0,
+            payload,
+        };
+
+        let t = Instant::now();
+
+        self.send(&req)?;
+        let resp = self.recv()?;
+
+        let rtt = t.elapsed();
+
+        check_res(&req, &resp)?;
+
+        Ok((resp, rtt))
+    }
+}
+
 fn open(cli: &Cli) -> Result<Box<dyn serialport::SerialPort>> {
     let mut port = serialport::new(&cli.port, cli.baud)
         .timeout(Duration::from_millis(cli.timeout_ms))
@@ -44,43 +116,6 @@ fn open(cli: &Cli) -> Result<Box<dyn serialport::SerialPort>> {
         .with_context(|| format!("cannot open {}", cli.port))?;
     port.write_all(&[0])?;
     Ok(port)
-}
-
-fn send(port: &mut dyn SerialPort, frame: &Frame) -> Result<()> {
-    let encoded = frame.encode().map_err(|e| anyhow!("{e:?}"))?;
-    let mut buf = cobs::encode(&encoded);
-    buf.push(0);
-    port.write_all(&buf).map_err(|e| anyhow!("{e:?}"))?;
-    Ok(())
-}
-
-fn recv(port: &mut dyn SerialPort) -> Result<Frame> {
-    let mut buf = [0u8; 1];
-    let mut acc = Vec::new();
-    loop {
-        match port.read_exact(&mut buf) {
-            Ok(()) => {}
-            Err(e) => match e.kind() {
-                std::io::ErrorKind::TimedOut => bail!("no response"),
-                _ => return Err(e.into()),
-            },
-        }
-        if buf[0] == 0x00 && acc.is_empty() {
-            continue;
-        } else if buf[0] == 0x00 {
-            break;
-        }
-
-        if acc.len() >= cobs::max_encoded_len(frame::FRAME_MAX) {
-            bail!("frame too long");
-        }
-        acc.push(buf[0]);
-    }
-
-    let frame_cobs_decoded = cobs::decode(&acc).map_err(|e| anyhow!("{e:?}"))?;
-    let frame =
-        frame::decode(&frame_cobs_decoded, frame::SOF_RESP).map_err(|e| anyhow!("{e:?}"))?;
-    Ok(frame)
 }
 
 fn check_res(req: &Frame, resp: &Frame) -> Result<()> {
@@ -97,29 +132,13 @@ fn check_res(req: &Frame, resp: &Frame) -> Result<()> {
     Ok(())
 }
 
-fn cmd_ping(port: &mut dyn SerialPort, text: &str) -> Result<()> {
-    let req = Frame {
-        sof: SOF_REQ,
-        ver: VERSION,
-        cmd: 0x04,
-        seq: 1,
-        status: 0,
-        flags: 0,
-        payload: text.as_bytes().to_vec(),
-    };
-
-    let t = Instant::now();
-    send(port, &req)?;
-    let resp = recv(port)?;
-
-    let rtt = t.elapsed();
-
-    check_res(&req, &resp)?;
-    if resp.payload != req.payload {
+fn cmd_ping(link: &mut Link, text: &str) -> Result<()> {
+    let (resp, rtt) = link.transact(CMD_PING, text.as_bytes().to_vec())?;
+    if resp.payload != text.as_bytes() {
         bail!(
             "payload mismatch: sent {} bytes {:02x?}, got {} bytes {:02x?}",
-            req.payload.len(),
-            req.payload,
+            text.len(),
+            text.as_bytes(),
             resp.payload.len(),
             resp.payload
         );
@@ -128,7 +147,7 @@ fn cmd_ping(port: &mut dyn SerialPort, text: &str) -> Result<()> {
     println!(
         "PING ok: {:?} ({} bytes) seq={} rtt={:?}",
         text,
-        req.payload.len(),
+        text.len(),
         resp.seq,
         rtt
     );
@@ -136,22 +155,8 @@ fn cmd_ping(port: &mut dyn SerialPort, text: &str) -> Result<()> {
     Ok(())
 }
 
-fn cmd_features(port: &mut dyn SerialPort) -> Result<()> {
-    let req = Frame {
-        sof: SOF_REQ,
-        ver: VERSION,
-        cmd: 0x03,
-        seq: 1,
-        status: 0,
-        flags: 0,
-        payload: Vec::new(),
-    };
-
-    let t = Instant::now();
-    send(port, &req)?;
-    let resp = recv(port)?;
-    let rtt = t.elapsed();
-    check_res(&req, &resp)?;
+fn cmd_features(link: &mut Link) -> Result<()> {
+    let (resp, rtt) = link.transact(CMD_GET_FEATURES, Vec::new())?;
     if resp.payload.len() != 16 {
         bail!(
             "GET_FEATURES: expected 16 bytes, got {}",
@@ -175,21 +180,8 @@ fn cmd_features(port: &mut dyn SerialPort) -> Result<()> {
     Ok(())
 }
 
-fn cmd_version(port: &mut dyn SerialPort) -> Result<()> {
-    let req = Frame {
-        cmd: 0x01,
-        sof: SOF_REQ,
-        seq: 0,
-        ver: VERSION,
-        status: 0,
-        flags: 0,
-        payload: Vec::new(),
-    };
-    let t = Instant::now();
-    send(port, &req)?;
-    let resp = recv(port)?;
-    let rtt = t.elapsed();
-    check_res(&req, &resp)?;
+fn cmd_version(link: &mut Link) -> Result<()> {
+    let (resp, rtt) = link.transact(CMD_GET_VERSION, Vec::new())?;
 
     if resp.payload.len() != 44 {
         bail!("GET_VERSION: expected 44 bytes, got {}", resp.payload.len());
@@ -208,7 +200,7 @@ fn cmd_version(port: &mut dyn SerialPort) -> Result<()> {
 
     let reset_cause = resp.payload[16];
     let build_raw = String::from_utf8_lossy(&resp.payload[20..44]);
-    let build_id = build_raw.trim_matches('\0');
+    let build_id = build_raw.trim_end_matches('\0');
 
     let image_name = match image {
         0 => "bootloader",
@@ -231,11 +223,14 @@ fn cmd_version(port: &mut dyn SerialPort) -> Result<()> {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let mut port = open(&cli)?;
+    let mut link = Link {
+        port: open(&cli)?,
+        seq: 1,
+    };
     match cli.command {
-        Command::Ping { text } => cmd_ping(port.as_mut(), &text)?,
-        Command::Features => cmd_features(port.as_mut())?,
-        Command::Version => cmd_version(port.as_mut())?,
+        Command::Ping { text } => cmd_ping(&mut link, &text)?,
+        Command::Features => cmd_features(&mut link)?,
+        Command::Version => cmd_version(&mut link)?,
     }
 
     Ok(())
