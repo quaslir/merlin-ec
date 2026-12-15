@@ -8,39 +8,35 @@ static uint8_t tx_buf[256];
 static volatile uint8_t rx_buf[SPI_FRAME_MAX];
 static volatile uint16_t last_rx_len;
 
+static void spi_arm(void)
+{
+    SPI2->CR1 = 0; // disable SPI
+    SPI2->CR2 = SPI_CR2_DS_0 | SPI_CR2_DS_1 | SPI_CR2_DS_2 | SPI_CR2_FRXTH;
 
+    DMA1_Channel4->CCR = 0;
+    DMA1_Channel4->CMAR = (uint32_t)rx_buf;    // where memory
+    DMA1_Channel4->CNDTR = SPI_FRAME_MAX;      // bytes
+    DMA1_Channel4->CCR = DMA_CCR_MINC;         // per - memory
+    DMA1_Channel4->CPAR = (uint32_t)&SPI2->DR; // where from
 
+    DMA1_Channel5->CCR = 0;
+    DMA1_Channel5->CMAR = (uint32_t)tx_buf;
+    DMA1_Channel5->CNDTR = SPI_FRAME_MAX;
+    DMA1_Channel5->CCR = DMA_CCR_MINC | DMA_CCR_DIR;
+    DMA1_Channel5->CPAR = (uint32_t)&SPI2->DR;
 
-static void spi_arm(void) {
-        SPI2->CR1 = 0; // disable SPI
-        SPI2->CR2 = SPI_CR2_DS_0 | SPI_CR2_DS_1 | SPI_CR2_DS_2 | SPI_CR2_FRXTH;
+    SPI2->CR2 |= SPI_CR2_RXDMAEN;
+    DMA1_Channel4->CCR |= DMA_CCR_EN;
+    DMA1_Channel5->CCR |= DMA_CCR_EN;
+    SPI2->CR2 |= SPI_CR2_TXDMAEN;
 
-        DMA1_Channel4->CCR = 0;
-        DMA1_Channel4->CMAR = (uint32_t) rx_buf; // where memory
-        DMA1_Channel4->CNDTR = SPI_FRAME_MAX; // bytes
-        DMA1_Channel4->CCR = DMA_CCR_MINC; // per - memory
-        DMA1_Channel4->CPAR =  (uint32_t)&SPI2->DR; // where from
-
-        DMA1_Channel5->CCR = 0;
-        DMA1_Channel5->CMAR = (uint32_t) tx_buf;
-        DMA1_Channel5->CNDTR = SPI_FRAME_MAX;
-        DMA1_Channel5->CCR = DMA_CCR_MINC | DMA_CCR_DIR;
-        DMA1_Channel5->CPAR =  (uint32_t)&SPI2->DR;
-
-        SPI2->CR2 |= SPI_CR2_RXDMAEN;
-        DMA1_Channel4->CCR |= DMA_CCR_EN;
-        DMA1_Channel5->CCR |= DMA_CCR_EN;
-        SPI2->CR2 |= SPI_CR2_TXDMAEN;
-
-
-        SPI2->CR1 |= SPI_CR1_SPE; // spi enable
-
-
+    SPI2->CR1 |= SPI_CR1_SPE; // spi enable
 }
 
-
-void EXTI15_10_IRQHandler(void) {
-    if(!(EXTI->PR & EXTI_PR_PR12)) return; // check the line
+void EXTI15_10_IRQHandler(void)
+{
+    if (!(EXTI->PR & EXTI_PR_PR12))
+        return; // check the line
     EXTI->PR = EXTI_PR_PR12;
     last_rx_len = (uint16_t)(SPI_FRAME_MAX - DMA1_Channel4->CNDTR);
 
@@ -49,31 +45,27 @@ void EXTI15_10_IRQHandler(void) {
     RCC->APB1RSTR &= ~RCC_APB1RSTR_SPI2RST;
     // rearm spi
     spi_arm();
-
 }
 
-
-
-void spi_slave_init(void) {
+void spi_slave_init(void)
+{
     // enable clocls
     RCC->AHBENR |= RCC_AHBENR_GPIOBEN;
     RCC->APB1ENR |= RCC_APB1ENR_SPI2EN;
     RCC->AHBENR |= RCC_AHBENR_DMA1EN; // dma clock
 
-
-   for(uint32_t i = 12; i <= 15; i++) {
-       GPIOB->MODER &= ~(3U << (i * 2)); // clear the mode
-       GPIOB->MODER |= (2U << (i * 2)); // alternate function
-       GPIOB->AFR[1] &= ~(0xFU << ((i - 8) * 4)); // clear AF
-       GPIOB->AFR[1] |= (5U << ((i - 8) * 4));
-   }
+    for (uint32_t i = 12; i <= 15; i++) {
+        GPIOB->MODER &= ~(3U << (i * 2));          // clear the mode
+        GPIOB->MODER |= (2U << (i * 2));           // alternate function
+        GPIOB->AFR[1] &= ~(0xFU << ((i - 8) * 4)); // clear AF
+        GPIOB->AFR[1] |= (5U << ((i - 8) * 4));
+    }
 
     GPIOB->OSPEEDR |= (3U << (14 * 2));
 
-    for(uint16_t i = 0; i < SPI_FRAME_MAX; i++) {
-        tx_buf[i] = (uint16_t) i;
+    for (uint16_t i = 0; i < SPI_FRAME_MAX; i++) {
+        tx_buf[i] = (uint16_t)i;
     }
-
 
     spi_arm();
     // enable external interrupts
@@ -81,11 +73,12 @@ void spi_slave_init(void) {
     SYSCFG->EXTICR[3] &= ~SYSCFG_EXTICR4_EXTI12;
     SYSCFG->EXTICR[3] |= SYSCFG_EXTICR4_EXTI12_PB;
     EXTI->RTSR |= EXTI_RTSR_TR12; // interrupt on rising edge
-    EXTI->IMR |= EXTI_IMR_MR12; // allow the line
+    EXTI->IMR |= EXTI_IMR_MR12;   // allow the line
     NVIC_SetPriority(EXTI15_10_IRQn, 5);
     NVIC_EnableIRQ(EXTI15_10_IRQn);
 }
 
-uint16_t spi_slave_last_rx_len(void) {
+uint16_t spi_slave_last_rx_len(void)
+{
     return last_rx_len;
 }

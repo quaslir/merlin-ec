@@ -22,10 +22,10 @@
 
 /* Receive counters, maintained by the IRQ handler. */
 typedef struct {
-    uint64_t rx_bytes;     /* bytes stored in the ring buffer              */
-    uint32_t rx_overrun;   /* hardware overruns (ORE): bytes lost in USART */
-    uint32_t rx_dropped;   /* bytes discarded because the buffer was full  */
-}uart_rx_stats_t;
+    uint64_t rx_bytes;   /* bytes stored in the ring buffer              */
+    uint32_t rx_overrun; /* hardware overruns (ORE): bytes lost in USART */
+    uint32_t rx_dropped; /* bytes discarded because the buffer was full  */
+} uart_rx_stats_t;
 
 /*
  * Set up the UART at `baud`, clear the buffer and counters, and enable the
@@ -45,11 +45,12 @@ bool uart_rx_wait(uint32_t timeout_ms);
  * Copy up to max buffered bytes into dst without blocking.
  * Returns the number of bytes copied (0 if the buffer is empty).
  */
-size_t uart_rx_read(uint8_t*dst, size_t max);
+size_t uart_rx_read(uint8_t *dst, size_t max);
 
 /* Take a consistent snapshot of the receive counters into *out. */
-void uart_rx_get_stats(uart_rx_stats_t * out);
+void uart_rx_get_stats(uart_rx_stats_t *out);
 
 /* The ring buffer index wrap uses a mask, so the size must be 2^n. */
-_Static_assert((UART_RX_BUF_SIZE & (UART_RX_BUF_SIZE - 1U)) == 0U, "UART_RX_BUF_SIZE must be a power of two");
+_Static_assert((UART_RX_BUF_SIZE & (UART_RX_BUF_SIZE - 1U)) == 0U,
+               "UART_RX_BUF_SIZE must be a power of two");
 #endif

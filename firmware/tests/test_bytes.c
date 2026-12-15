@@ -258,9 +258,15 @@ static void test_put_writes_exactly_n_bytes(void)
     for (size_t k = 0; k < sizeof sz / sizeof sz[0]; k++) {
         memset(buf, CANARY, sizeof buf);
         switch (sz[k].n) {
-        case 2: mec_put_u16_le(buf + 1, 0x0000U); break;
-        case 4: mec_put_u32_le(buf + 1, 0x00000000UL); break;
-        default: mec_put_u64_le(buf + 1, 0ULL); break;
+        case 2:
+            mec_put_u16_le(buf + 1, 0x0000U);
+            break;
+        case 4:
+            mec_put_u32_le(buf + 1, 0x00000000UL);
+            break;
+        default:
+            mec_put_u64_le(buf + 1, 0ULL);
+            break;
         }
         TEST_ASSERT_EQUAL_HEX8(CANARY, buf[0]);
         for (size_t i = 1; i <= sz[k].n; i++)

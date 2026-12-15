@@ -26,7 +26,6 @@ static void blink_task(void *arg)
     }
 }
 
-
 static void ErrorHandler(void)
 {
     for (;;) {
@@ -36,7 +35,7 @@ static void ErrorHandler(void)
 
 int main(void)
 {
-        reset_cause_init();
+    reset_cause_init();
     if (clock_setup_72MHz() != CLOCK_OK) {
         ErrorHandler();
     }

@@ -20,15 +20,15 @@
 #define MEC_CRC32_INIT 0xFFFFFFFFU
 
 /* Feed len bytes of data into a running CRC; returns the updated value. */
-uint32_t mec_crc32_update(uint32_t crc, const void * data, size_t len);
+uint32_t mec_crc32_update(uint32_t crc, const void *data, size_t len);
 
 /* Finish a running CRC; returns the value to store/compare. */
-static inline uint32_t mec_crc32_final(uint32_t crc) {
+static inline uint32_t mec_crc32_final(uint32_t crc)
+{
     return crc ^ MEC_CRC32_INIT;
 }
 
 /* CRC-32 of a single buffer (init + update + final in one call). */
-uint32_t mec_crc32(const void * data, size_t len);
-
+uint32_t mec_crc32(const void *data, size_t len);
 
 #endif
