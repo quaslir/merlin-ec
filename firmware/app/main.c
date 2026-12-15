@@ -1,17 +1,20 @@
 #include "kestrel/time.h"
 #include "kestrel/task.h"
-#include "proto_task.h"
+#include "proto/proto_task.h"
+#include "system/boot_id.h"
+#include "system/reset_cause.h"
 #include "clock.h"
 #include "gpio.h"
-#include "board.h"
+#include "board/board.h"
 #include "systick.h"
 #include "uart.h"
-#include "uart_rx.h"
+#include "drivers/uart_rx.h"
 #include <stddef.h>
 #include <stddef.h>
 #include <stdint.h>
 static void blink_task(void *arg)
 {
+    reset_cause_init();
     (void)arg;
     uint32_t last = kestrel_get_ticks();
     bool on = false;
@@ -35,7 +38,7 @@ int main(void)
     if (clock_setup_72MHz() != CLOCK_OK) {
         ErrorHandler();
     }
-
+    boot_id_init();
     systick_init(SystemCoreClock);
     uart_rx_init(115200);
     gpio_enable_port(BOARD_LED_PORT);

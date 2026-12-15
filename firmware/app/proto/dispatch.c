@@ -1,0 +1,50 @@
+#include "dispatch.h"
+#include "commands.h"
+#include "cmd_core.h"
+#include "merlin/frame.h"
+#include "merlin/status.h"
+#include <stdint.h>
+#include <stddef.h>
+static const mec_cmd_entry_t cmd_table[] = {
+    {
+    .cmd = MEC_CMD_PING, .min_len = 0, .max_len = MEC_FRAME_MAX_PAYLOAD, .handler = cmd_ping
+},
+{
+    .cmd = MEC_CMD_GET_FEATURES, .min_len = 0, .max_len = 0, .handler = cmd_get_features
+}, {
+    .cmd = MEC_CMD_GET_VERSION, .min_len = 0, .max_len = 0, .handler = cmd_get_version
+}
+};
+
+#define CMD_COUNT (sizeof(cmd_table) / sizeof(cmd_table[0]))
+
+static const mec_cmd_entry_t* find_cmd(uint8_t cmd) {
+    for(size_t i = 0; i < CMD_COUNT; i++) {
+        if(cmd == cmd_table[i].cmd) {
+            return &cmd_table[i];
+        }
+    }
+    return NULL;
+}
+
+void mec_dispatch(const mec_frame_t *req, mec_frame_t *resp) {
+    resp->sof = MEC_FRAME_SOF_RESP;
+    resp->cmd = req->cmd;
+    resp->seq = req->seq;
+    resp->flags = 0;
+    resp->len = 0;
+
+    const mec_cmd_entry_t* e = find_cmd(req->cmd);
+    if(!e) {
+        resp->status = MEC_STATUS_INVALID_COMMAND;
+        return;
+    }
+    if(req->len < e->min_len || req->len > e->max_len) {
+        resp->status = MEC_STATUS_INVALID_LENGTH;
+        return;
+    }
+    resp->status = e->handler(req, resp);
+    if(resp->status != MEC_STATUS_OK) {
+        resp->len = 0;
+    }
+}

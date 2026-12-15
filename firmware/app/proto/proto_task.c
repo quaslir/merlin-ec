@@ -1,4 +1,5 @@
 #include "proto_task.h"
+#include "dispatch.h"
 #include "kestrel/task.h"
 #include "merlin/frame.h"
 #include "uart.h"
@@ -7,7 +8,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <string.h>
 
 static uint8_t rx_acc[MEC_COBS_MAX_ENC(MEC_FRAME_MAX_LEN)];
 static uint8_t raw[MEC_FRAME_MAX_LEN];
@@ -55,15 +55,7 @@ static void handle_frame(const uint8_t * buf, size_t len) {
         return;
     }
     frames_ok++;
-    resp.sof = MEC_FRAME_SOF_RESP;
-    resp.seq = req.seq;
-    resp.cmd = req.cmd;
-    resp.len = req.len;
-    resp.status = 0;
-    resp.flags = 0;
-    // copy the payload
-
-    memcpy(resp.payload, req.payload, sizeof(req.payload));
+    mec_dispatch(&req, &resp);
 
     send_frame(&resp);
 }

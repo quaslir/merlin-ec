@@ -26,6 +26,8 @@
 #define MEC_FRAME_OFF_LEN      6U      /* u16, little-endian */
 #define MEC_FRAME_OFF_PAYLOAD  8U
 
+#define MEC_PROTO_MAJOR  1U
+#define MEC_PROTO_MINOR  0U
 
 typedef struct {
     uint8_t sof;

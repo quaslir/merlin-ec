@@ -37,24 +37,38 @@ set(CMAKE_C_FLAGS_MINSIZEREL "-Os -g")
 # Board files written in this repository (not taken from Kestrel).
 # Kestrel's kestrel_add_firmware() reads these two cache variables; setting
 # them before Kestrel is fetched makes Kestrel's own defaults a no-op.
+#
+# app/ layout:
+#   board/    startup, linker script, board pin map
+#   drivers/  on-chip peripherals (UART, ADC, ...)
+#   system/   chip state (reset cause, boot id)
+#   proto/    frame handling and command handlers
 # ---------------------------------------------------------------------------
-set(MERLIN_APP_DIR ${CMAKE_CURRENT_SOURCE_DIR}/app)
+set(MERLIN_APP_DIR   ${CMAKE_CURRENT_SOURCE_DIR}/app)
+set(MERLIN_PROTO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/protocol)
 
-set(KESTREL_STARTUP_SOURCE ${MERLIN_APP_DIR}/startup_stm32f303re.c
-    CACHE FILEPATH "Startup file (vector table, Reset_Handler)")
-set(KESTREL_LINKER_SCRIPT  ${MERLIN_APP_DIR}/stm32f303re.ld
-    CACHE FILEPATH "Linker script")
+set(KESTREL_STARTUP_SOURCE ${MERLIN_APP_DIR}/board/startup_stm32f303re.c
+    CACHE FILEPATH "Startup file (vector table, Reset_Handler)" FORCE)
+set(KESTREL_LINKER_SCRIPT  ${MERLIN_APP_DIR}/board/stm32f303re.ld
+    CACHE FILEPATH "Linker script" FORCE)
 
-    set(MERLIN_PROTO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/protocol)
-
-    set(MERLIN_APP_SOURCES
-        ${MERLIN_APP_DIR}/main.c
-        ${MERLIN_APP_DIR}/uart_rx.c
-        ${MERLIN_APP_DIR}/proto_task.c
-        # Protocol core: same sources as the host tests (firmware/tests).
-        ${MERLIN_PROTO_DIR}/src/crc32.c
-        ${MERLIN_PROTO_DIR}/src/frame.c
-        ${MERLIN_PROTO_DIR}/src/cobs.c)
+set(MERLIN_APP_SOURCES
+    ${MERLIN_APP_DIR}/main.c
+    # drivers
+    ${MERLIN_APP_DIR}/drivers/uart_rx.c
+     ${MERLIN_APP_DIR}/drivers/adc.c
+    # system
+    ${MERLIN_APP_DIR}/system/reset_cause.c
+    ${MERLIN_APP_DIR}/system/boot_id.c
+    # proto
+    ${MERLIN_APP_DIR}/proto/proto_task.c
+    ${MERLIN_APP_DIR}/proto/dispatch.c
+    ${MERLIN_APP_DIR}/proto/cmd_core.c
+    # Protocol core: same sources as the host tests (firmware/tests).
+    ${MERLIN_PROTO_DIR}/src/crc32.c
+    ${MERLIN_PROTO_DIR}/src/frame.c
+    ${MERLIN_PROTO_DIR}/src/cobs.c
+)
 
 set(MERLIN_OPENOCD_ARGS "-f;board/st_nucleo_f3.cfg"
     CACHE STRING "OpenOCD arguments for the flash and debug targets")
@@ -97,7 +111,37 @@ FetchContent_MakeAvailable(kestrel)
 kestrel_add_firmware(merlin_ec ${MERLIN_APP_SOURCES})
 target_include_directories(merlin_ec PRIVATE
     ${MERLIN_APP_DIR}
+    ${MERLIN_APP_DIR}/board
+    ${MERLIN_APP_DIR}/drivers
+    ${MERLIN_APP_DIR}/system
+    ${MERLIN_APP_DIR}/proto
     ${MERLIN_PROTO_DIR}/include)
+
+# ---------------------------------------------------------------------------
+# Firmware version (from project()) and build id (git describe), reported by
+# GET_VERSION. git describe runs at configure time: reconfigure to refresh.
+# ---------------------------------------------------------------------------
+find_package(Git QUIET)
+set(MERLIN_BUILD_ID "unknown")
+if(GIT_FOUND)
+    execute_process(
+        COMMAND ${GIT_EXECUTABLE} describe --always --dirty
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE _git_describe
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+        RESULT_VARIABLE _git_result)
+    if(_git_result EQUAL 0 AND _git_describe)
+        set(MERLIN_BUILD_ID "${_git_describe}")
+    endif()
+endif()
+
+target_compile_definitions(merlin_ec PRIVATE
+    FW_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+    FW_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+    FW_VERSION_PATCH=${PROJECT_VERSION_PATCH}
+    FW_BUILD_ID="${MERLIN_BUILD_ID}")
+
 # ---------------------------------------------------------------------------
 # flash / debug
 # ---------------------------------------------------------------------------
@@ -126,4 +170,4 @@ add_custom_target(debug
     VERBATIM
     COMMENT "Debugging merlin_ec.elf (OpenOCD log: ${CMAKE_BINARY_DIR}/openocd.log)")
 
-message(STATUS "merlin-ec firmware ${PROJECT_VERSION} (${CMAKE_BUILD_TYPE}), Kestrel v1.0 @ a718887")
+message(STATUS "merlin-ec firmware ${PROJECT_VERSION} (${MERLIN_BUILD_ID}, ${CMAKE_BUILD_TYPE}), Kestrel v1.0 @ a718887")
