@@ -37,22 +37,31 @@ set(CMAKE_C_FLAGS_MINSIZEREL "-Os -g")
 # Board files written in this repository (not taken from Kestrel).
 # Kestrel's kestrel_add_firmware() reads these two cache variables; setting
 # them before Kestrel is fetched makes Kestrel's own defaults a no-op.
+#
+# app/ layout:
+#   board/    startup, linker script, board pin map
+#   drivers/  on-chip peripherals (UART, ADC, ...)
+#   system/   chip state (reset cause, boot id)
+#   proto/    frame handling and command handlers
 # ---------------------------------------------------------------------------
 set(MERLIN_APP_DIR   ${CMAKE_CURRENT_SOURCE_DIR}/app)
 set(MERLIN_PROTO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/protocol)
 
-set(KESTREL_STARTUP_SOURCE ${MERLIN_APP_DIR}/startup_stm32f303re.c
-    CACHE FILEPATH "Startup file (vector table, Reset_Handler)")
-set(KESTREL_LINKER_SCRIPT  ${MERLIN_APP_DIR}/stm32f303re.ld
-    CACHE FILEPATH "Linker script")
+set(KESTREL_STARTUP_SOURCE ${MERLIN_APP_DIR}/board/startup_stm32f303re.c
+    CACHE FILEPATH "Startup file (vector table, Reset_Handler)" FORCE)
+set(KESTREL_LINKER_SCRIPT  ${MERLIN_APP_DIR}/board/stm32f303re.ld
+    CACHE FILEPATH "Linker script" FORCE)
 
 set(MERLIN_APP_SOURCES
     ${MERLIN_APP_DIR}/main.c
-    ${MERLIN_APP_DIR}/uart_rx.c
-    ${MERLIN_APP_DIR}/proto_task.c
-    ${MERLIN_APP_DIR}/dispatch.c
-    ${MERLIN_APP_DIR}/cmd_core.c
-    ${MERLIN_APP_DIR}/reset_cause.c
+    # drivers
+    ${MERLIN_APP_DIR}/drivers/uart_rx.c
+    # system
+    ${MERLIN_APP_DIR}/system/reset_cause.c
+    # proto
+    ${MERLIN_APP_DIR}/proto/proto_task.c
+    ${MERLIN_APP_DIR}/proto/dispatch.c
+    ${MERLIN_APP_DIR}/proto/cmd_core.c
     # Protocol core: same sources as the host tests (firmware/tests).
     ${MERLIN_PROTO_DIR}/src/crc32.c
     ${MERLIN_PROTO_DIR}/src/frame.c
@@ -100,6 +109,10 @@ FetchContent_MakeAvailable(kestrel)
 kestrel_add_firmware(merlin_ec ${MERLIN_APP_SOURCES})
 target_include_directories(merlin_ec PRIVATE
     ${MERLIN_APP_DIR}
+    ${MERLIN_APP_DIR}/board
+    ${MERLIN_APP_DIR}/drivers
+    ${MERLIN_APP_DIR}/system
+    ${MERLIN_APP_DIR}/proto
     ${MERLIN_PROTO_DIR}/include)
 
 # ---------------------------------------------------------------------------
