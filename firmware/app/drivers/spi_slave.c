@@ -22,3 +22,10 @@ void spi_slave_init(void) {
     SPI2->CR2 = SPI_CR2_DS_0 | SPI_CR2_DS_1 | SPI_CR2_DS_2 | SPI_CR2_FRXTH;
     SPI2->CR1 |= SPI_CR1_SPE; // enable
 }
+
+void spi_slave_preload_test(void) {
+    *(volatile uint8_t*)&SPI2->DR = 0x11;
+    *(volatile uint8_t*)&SPI2->DR = 0x21;
+    *(volatile uint8_t*)&SPI2->DR = 0x31;
+    *(volatile uint8_t*)&SPI2->DR = 0x41;
+}

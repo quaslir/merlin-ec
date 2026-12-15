@@ -1,6 +1,8 @@
+#include "drivers/spi_slave.h"
 #include "kestrel/time.h"
 #include "kestrel/task.h"
 #include "proto/proto_task.h"
+#include "selftest/spi_master_test.h"
 #include "system/boot_id.h"
 #include "system/reset_cause.h"
 #include "clock.h"
@@ -14,7 +16,6 @@
 #include <stdint.h>
 static void blink_task(void *arg)
 {
-    reset_cause_init();
     (void)arg;
     uint32_t last = kestrel_get_ticks();
     bool on = false;
@@ -35,16 +36,21 @@ static void ErrorHandler(void)
 
 int main(void)
 {
+        reset_cause_init();
     if (clock_setup_72MHz() != CLOCK_OK) {
         ErrorHandler();
     }
     boot_id_init();
     systick_init(SystemCoreClock);
     uart_rx_init(115200);
+    spi_slave_init();
+    spi_slave_preload_test();
+    spi_master_test_init();
     gpio_enable_port(BOARD_LED_PORT);
     gpio_set_mode(BOARD_LED_PORT, BOARD_LED_PIN, GPIO_MODE_OUTPUT);
 
     kestrel_new_task(blink_task, NULL, 1);
     kestrel_new_task(proto_task, NULL, 2);
+    kestrel_new_task(spi_master_test_task, NULL, 3);
     kestrel_start();
 }

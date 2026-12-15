@@ -57,6 +57,7 @@ set(MERLIN_APP_SOURCES
     # drivers
     ${MERLIN_APP_DIR}/drivers/uart_rx.c
      ${MERLIN_APP_DIR}/drivers/adc.c
+     ${MERLIN_APP_DIR}/drivers/spi_slave.c
     # system
     ${MERLIN_APP_DIR}/system/reset_cause.c
     ${MERLIN_APP_DIR}/system/boot_id.c
@@ -68,6 +69,8 @@ set(MERLIN_APP_SOURCES
     ${MERLIN_PROTO_DIR}/src/crc32.c
     ${MERLIN_PROTO_DIR}/src/frame.c
     ${MERLIN_PROTO_DIR}/src/cobs.c
+
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/selftest/spi_master_test.c
 )
 
 set(MERLIN_OPENOCD_ARGS "-f;board/st_nucleo_f3.cfg"
