@@ -1,13 +1,17 @@
 #include "spi_slave.h"
+#include "merlin/bytes.h"
+#include "merlin/crc32.h"
+#include "merlin/frame.h"
+#include "merlin/status.h"
 #include "stm32f3xx.h"
 #include <stdint.h>
-#include <stm32f303xe.h>
+#include <string.h>
 #define SPI_FRAME_MAX 256U
 
 static uint8_t tx_buf[256];
 static volatile uint8_t rx_buf[SPI_FRAME_MAX];
 static volatile uint16_t last_rx_len;
-
+static volatile uint16_t tx_len;
 static void spi_arm(void)
 {
     SPI2->CR1 = 0; // disable SPI
@@ -32,6 +36,28 @@ static void spi_arm(void)
 
     SPI2->CR1 |= SPI_CR1_SPE; // spi enable
 }
+
+
+static void spi_set_armed(uint8_t cmd, uint8_t seq, uint8_t status, uint8_t flags,
+    const uint8_t* payload, uint16_t len) {
+        memset(tx_buf, 0, SPI_FRAME_MAX);
+
+        mec_frame_t frame;
+        frame.sof = MEC_FRAME_SOF_RESP;
+        frame.cmd = cmd;
+        frame.seq = seq;
+        frame.status = status;
+        frame.flags = flags;
+        frame.len = len;
+        if(len > 0 && len <= MEC_FRAME_MAX_PAYLOAD) {
+        memcpy(frame.payload, payload, len);
+        }
+       int result = mec_frame_encode(&frame, tx_buf, sizeof(tx_buf));
+
+       if(result < 0) return;
+
+       tx_len = (uint16_t) result;
+    }
 
 void EXTI15_10_IRQHandler(void)
 {
@@ -62,11 +88,7 @@ void spi_slave_init(void)
     }
 
     GPIOB->OSPEEDR |= (3U << (14 * 2));
-
-    for (uint16_t i = 0; i < SPI_FRAME_MAX; i++) {
-        tx_buf[i] = (uint16_t)i;
-    }
-
+    spi_set_armed(0x00, 0, MEC_STATUS_NO_REQUEST, 1U << 1, NULL, 0);
     spi_arm();
     // enable external interrupts
     RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
