@@ -2,12 +2,15 @@
 // SPI3 master loopback test: plays the Pi against the SPI2 slave.
 // Jumpers: PC10->PB13 (SCK), PC12->PB15 (MOSI), PB14->PC11 (MISO), PB1->PB12 (NSS).
 // Built only with -DSPI_SELFTEST=ON.
+// Scenario: PING (expect FRESH) -> HELLO -> PING loop (expect FRESH cleared).
 
 #include "spi_master_test.h"
 #include "drivers/spi_slave.h"
 #include "proto/commands.h"
 #include "kestrel/task.h"
+#include "merlin/bytes.h"
 #include "merlin/frame.h"
+#include "merlin/status.h"
 #include "stm32f3xx.h"
 #include "uart.h"
 #include <stdint.h>
@@ -16,12 +19,13 @@
 #define SPI3_FIRST_PIN 10U
 #define SPI3_LAST_PIN  12U
 #define SPI3_AF        6U
-#define XFER_LEN       16U
-#define TEST_SEQ       7U
-#define CORRUPT_CRC    0  /* 1: flip last CRC byte, expect BAD_CRC */
+#define READ_LEN       24U  /* HELLO response = 12 + 8 = 20 bytes */
+#define CORRUPT_CRC    0    /* 1: flip last CRC byte of every request, expect BAD_CRC */
 
-static volatile uint8_t rx_buf[XFER_LEN];
-static uint8_t req[XFER_LEN];
+static uint8_t tx_req[MEC_FRAME_MAX_LEN];
+static uint8_t rx_resp[READ_LEN];
+static mec_frame_t resp;
+static uint8_t next_seq = 1;
 
 static uint8_t xfer(uint8_t tx)
 {
@@ -33,7 +37,7 @@ static uint8_t xfer(uint8_t tx)
     return *(volatile uint8_t *)&SPI3->DR;
 }
 
-static void cs_low(void)  { GPIOB->BRR  = (1U << CS_PIN); }
+static void cs_low(void) { GPIOB->BRR = (1U << CS_PIN); }
 
 static void cs_high(void)
 {
@@ -42,19 +46,124 @@ static void cs_high(void)
     GPIOB->BSRR = (1U << CS_PIN);
 }
 
-static void put_hex(uint8_t b)
-{
-    static const char hex[] = "0123456789abcdef";
-    uart_putc(hex[b >> 4]);
-    uart_putc(hex[b & 0x0F]);
-    uart_putc(' ');
-}
-
 static void put_str(const char *s)
 {
     while (*s) {
         uart_putc(*s++);
     }
+}
+
+static void put_hex(uint8_t b)
+{
+    static const char hex[] = "0123456789abcdef";
+    uart_putc(hex[b >> 4]);
+    uart_putc(hex[b & 0x0F]);
+}
+
+static void put_field(const char *name, uint8_t v)
+{
+    put_str(name);
+    put_hex(v);
+    uart_putc(' ');
+}
+
+static const char *status_name(uint8_t s)
+{
+    switch (s) {
+    case MEC_STATUS_OK:              return "OK";
+    case MEC_STATUS_IN_PROGRESS:     return "IN_PROGRESS";
+    case MEC_STATUS_NO_REQUEST:      return "NO_REQUEST";
+    case MEC_STATUS_BAD_CRC:         return "BAD_CRC";
+    case MEC_STATUS_BAD_FRAME:       return "BAD_FRAME";
+    case MEC_STATUS_INVALID_COMMAND: return "INVALID_COMMAND";
+    case MEC_STATUS_INVALID_LENGTH:  return "INVALID_LENGTH";
+    case MEC_STATUS_NOT_PERMITTED:   return "NOT_PERMITTED";
+    default:                         return "?";
+    }
+}
+
+/* One command: write transaction, T_RECOVER, read transaction, print. */
+static void transact(const char *label, uint8_t cmd, const uint8_t *payload, uint16_t len)
+{
+    mec_frame_t f = {0};
+    f.sof = MEC_FRAME_SOF_REQ;
+    f.cmd = cmd;
+    f.seq = next_seq++;
+    f.len = len;
+    for (uint16_t i = 0; i < len; i++) {
+        f.payload[i] = payload[i];
+    }
+
+    int n = mec_frame_encode(&f, tx_req, sizeof(tx_req));
+    if (n < 0) {
+        put_str(label);
+        put_str(": encode failed\r\n");
+        return;
+    }
+#if CORRUPT_CRC
+    tx_req[n - 1] ^= 0xFFU;
+#endif
+
+    cs_low();
+    for (int i = 0; i < n; i++) {
+        (void)xfer(tx_req[i]);
+    }
+    cs_high();
+
+    kestrel_delay(2); /* T_RECOVER + time for proto_task to answer */
+
+    cs_low();
+    for (uint8_t i = 0; i < READ_LEN; i++) {
+        rx_resp[i] = xfer(0x00);
+    }
+    cs_high();
+
+    /* line 1: decoded header */
+    put_str(label);
+    put_str(" -> ");
+    int r = mec_frame_decode(rx_resp, READ_LEN, MEC_FRAME_SOF_RESP, &resp);
+    if (r != MEC_FRAME_OK) {
+        put_str("DECODE ERROR ");
+        put_hex((uint8_t)(-r));
+    } else {
+        put_field("cmd=", resp.cmd);
+        put_field("seq=", resp.seq);
+        put_str("status=");
+        put_str(status_name(resp.status));
+        put_str(" flags=");
+        put_hex(resp.flags);
+        if (resp.flags & MEC_FLAG_FRESH) {
+            put_str("(FRESH)");
+        }
+        put_str(" len=");
+        put_hex((uint8_t)resp.len);
+        put_str(" crc=ok");
+        if (resp.seq != f.seq) {
+            put_str("  !! seq mismatch, sent ");
+            put_hex(f.seq);
+        }
+    }
+    put_str("\r\n");
+
+    /* line 2: payload bytes */
+    if (r == MEC_FRAME_OK && resp.len > 0) {
+        put_str("   payload: ");
+        for (uint16_t i = 0; i < resp.len; i++) {
+            put_hex(resp.payload[i]);
+            uart_putc(' ');
+        }
+        put_str("\r\n");
+    }
+
+    /* line 3: raw MISO bytes */
+    put_str("   raw:     ");
+    for (uint8_t i = 0; i < READ_LEN; i++) {
+        put_hex(rx_resp[i]);
+        uart_putc(' ');
+    }
+    put_str(" ok=");
+    put_hex((uint8_t)spi_slave_req_ok());
+    put_str("\r\n");
 }
 
 void spi_master_test_init(void)
@@ -81,49 +190,17 @@ void spi_master_test_init(void)
 void spi_master_test_task(void *arg)
 {
     (void)arg;
-
-    mec_frame_t f = {0};
-    f.sof = MEC_FRAME_SOF_REQ;
-    f.cmd = MEC_CMD_PING;
-    f.seq = TEST_SEQ;
-    f.len = 0;
-    int req_len = mec_frame_encode(&f, req, sizeof(req));
-    if (req_len < 0) {
-        put_str("encode failed\r\n");
-        for (;;) {
-            kestrel_delay(1000);
-        }
-    }
-#if CORRUPT_CRC
-    req[req_len - 1] ^= 0xFFU;
-#endif
+    static const uint8_t hello_req[HELLO_REQ_LEN] = { MEC_PROTO_MAJOR, MEC_PROTO_MINOR, 0, 0 };
 
     kestrel_delay(2000); // time to open picocom after RESET
 
+    put_str("\r\n=== SPI selftest: PING -> HELLO -> PING loop ===\r\n");
+    transact("PING ", MEC_CMD_PING, NULL, 0);                     /* expect FRESH */
+    transact("HELLO", MEC_CMD_HELLO, hello_req, HELLO_REQ_LEN);   /* proto 1.0 + boot_id */
+    put_str("--- loop ---\r\n");
+
     for (;;) {
-        /* write transaction: request frame */
-        cs_low();
-        for (int i = 0; i < req_len; i++) {
-            (void)xfer(req[i]);
-        }
-        cs_high();
-
-        kestrel_delay(1); // T_RECOVER: let EXTI re-arm
-
-        /* read transaction: zeros on MOSI */
-        cs_low();
-        for (uint8_t i = 0; i < XFER_LEN; i++) {
-            rx_buf[i] = xfer(0x00);
-        }
-        cs_high();
-
-        for (uint8_t i = 0; i < XFER_LEN; i++) {
-            put_hex(rx_buf[i]);
-        }
-        put_str(" ok=");
-        put_hex((uint8_t)spi_slave_req_ok());
-        put_str("\r\n");
-
-        kestrel_delay(100);
+        transact("PING ", MEC_CMD_PING, NULL, 0);                 /* expect flags=00 */
+        kestrel_delay(500);
     }
 }

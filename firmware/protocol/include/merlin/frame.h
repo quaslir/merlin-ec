@@ -37,7 +37,8 @@
 #define MEC_FLAG_CACHED      (1U << 4)
 /* Request flags */
 #define MEC_FLAG_RETRY       (1U << 0)
-
+#define HELLO_RESP_LEN             8U
+#define HELLO_REQ_LEN              4U
 
 typedef struct {
     uint8_t sof;

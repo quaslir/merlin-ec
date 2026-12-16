@@ -9,7 +9,8 @@
 static const mec_cmd_entry_t cmd_table[] = {
     { .cmd = MEC_CMD_PING, .min_len = 0, .max_len = MEC_FRAME_MAX_PAYLOAD, .handler = cmd_ping },
     { .cmd = MEC_CMD_GET_FEATURES, .min_len = 0, .max_len = 0, .handler = cmd_get_features },
-    { .cmd = MEC_CMD_GET_VERSION, .min_len = 0, .max_len = 0, .handler = cmd_get_version }
+    { .cmd = MEC_CMD_GET_VERSION, .min_len = 0, .max_len = 0, .handler = cmd_get_version },
+    {.cmd = MEC_CMD_HELLO, .min_len = HELLO_REQ_LEN, .max_len = HELLO_REQ_LEN, .handler = cmd_hello}
 };
 
 #define CMD_COUNT (sizeof(cmd_table) / sizeof(cmd_table[0]))
@@ -26,10 +27,10 @@ static const mec_cmd_entry_t *find_cmd(uint8_t cmd)
 
 void mec_dispatch(const mec_frame_t *req, mec_frame_t *resp)
 {
+     resp->flags = link_state_flags();
     resp->sof = MEC_FRAME_SOF_RESP;
     resp->cmd = req->cmd;
     resp->seq = req->seq;
-    resp->flags = link_state_flags();
     resp->len = 0;
 
     const mec_cmd_entry_t *e = find_cmd(req->cmd);
@@ -45,4 +46,6 @@ void mec_dispatch(const mec_frame_t *req, mec_frame_t *resp)
     if (resp->status != MEC_STATUS_OK) {
         resp->len = 0;
     }
+
+    resp->flags = link_state_flags();
 }

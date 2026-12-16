@@ -5,38 +5,13 @@
 #include "merlin/frame.h"
 #include "merlin/status.h"
 #include "merlin/version.h"
+#include "system/link_state.h"
 #include "system/reset_cause.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
-#define FEAT_OFF_FEATURES     0U
-#define FEAT_OFF_FRAME_MAX    8U
-#define FEAT_OFF_PAYLOAD_MAX  10U
-#define FEAT_OFF_GPIO_LINES   12U
-#define FEAT_OFF_ADC_CHANNELS 13U
-#define FEAT_OFF_DAC_CHANNELS 14U
-#define FEAT_OFF_RESERVED     15U
-#define FEAT_RESP_LEN         16U
 
-/* GET_VERSION response layout, protocol.md §12.2 */
-#define VER_OFF_PROTO_MAJOR   0U
-#define VER_OFF_PROTO_MINOR   1U
-#define VER_OFF_IMAGE         2U
-#define VER_OFF_SLOT          3U
-#define VER_OFF_FW_MAJOR      4U
-#define VER_OFF_FW_MINOR      5U
-#define VER_OFF_FW_PATCH      6U  /* u16 */
-#define VER_OFF_BOOT_ID       8U  /* u32 */
-#define VER_OFF_UPTIME_MS     12U /* u32 */
-#define VER_OFF_RESET_CAUSE   16U
-#define VER_OFF_RESERVED      17U /* 3 bytes */
-#define VER_OFF_BUILD_ID      20U
-#define VER_BUILD_ID_LEN      24U
-#define VER_RESP_LEN          44U
-
-#define VER_IMAGE_BOOTLOADER  0U
-#define VER_IMAGE_APP         1U
 
 uint8_t cmd_ping(const mec_frame_t *req, mec_frame_t *resp)
 {
@@ -84,6 +59,26 @@ uint8_t cmd_get_version(const mec_frame_t *req, mec_frame_t *resp)
 
     memcpy(resp->payload + VER_OFF_BUILD_ID, FW_BUILD_ID, build_id);
     resp->len = VER_RESP_LEN;
+
+    return MEC_STATUS_OK;
+}
+
+uint8_t cmd_hello(const mec_frame_t* req, mec_frame_t* resp) {
+    uint8_t host_major = req->payload[HELLO_REQ_OFF_HOST_MAJOR];
+
+    if(host_major != MEC_PROTO_MAJOR) {
+        resp->len = 0;
+        return MEC_STATUS_NOT_PERMITTED;
+    }
+
+    memset(resp->payload, 0, HELLO_RESP_LEN);
+    resp->payload[HELLO_RESP_OFF_PROTO_MAJOR] = MEC_PROTO_MAJOR;
+    resp->payload[HELLO_RESP_OFF_PROTO_MINOR] = MEC_PROTO_MINOR;
+    mec_put_u32_le(resp->payload + HELLO_RESP_OFF_BOOT_ID, boot_id_get());
+
+    resp->len = HELLO_RESP_LEN;
+
+    link_state_hello_done();
 
     return MEC_STATUS_OK;
 }
