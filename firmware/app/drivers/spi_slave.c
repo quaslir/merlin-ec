@@ -9,6 +9,7 @@
 #include <string.h>
 #include <stdbool.h>
 #include "kestrel/critical.h"
+#include "system/link_state.h"
 #include "system/reset_cause.h"
 #define SPI_FRAME_MAX 256U
 
@@ -86,7 +87,7 @@ void EXTI15_10_IRQHandler(void)
             if(req_state != SPI_REQ_NONE) {
                 rx_dropped_busy++;
             } else {
-                spi_set_armed(rx_frame.cmd, rx_frame.seq, MEC_STATUS_IN_PROGRESS, 0, NULL, 0);
+                spi_set_armed(rx_frame.cmd, rx_frame.seq, MEC_STATUS_IN_PROGRESS, link_state_flags(), NULL, 0);
                 req = rx_frame;
                 req_state = SPI_REQ_READY;
             }
@@ -94,10 +95,10 @@ void EXTI15_10_IRQHandler(void)
             spi_req_ok++;
             break;
         case MEC_FRAME_ERR_CRC :
-            spi_set_armed(cmd, seq, MEC_STATUS_BAD_CRC, 0, NULL, 0);
+            spi_set_armed(cmd, seq, MEC_STATUS_BAD_CRC, link_state_flags(), NULL, 0);
             break;
         default:
-            spi_set_armed(cmd, seq, MEC_STATUS_BAD_FRAME, 0, NULL, 0);
+            spi_set_armed(cmd, seq, MEC_STATUS_BAD_FRAME, link_state_flags(), NULL, 0);
             break;
         }
     } else {
@@ -129,7 +130,7 @@ void spi_slave_init(void)
     }
 
     GPIOB->OSPEEDR |= (3U << (14 * 2));
-    spi_set_armed(0x00, 0, MEC_STATUS_NO_REQUEST, 1U << 1, NULL, 0);
+    spi_set_armed(0x00, 0, MEC_STATUS_NO_REQUEST, link_state_flags(), NULL, 0);
     spi_arm();
     // enable external interrupts
     RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;

@@ -61,6 +61,7 @@ set(MERLIN_APP_SOURCES
     # system
     ${MERLIN_APP_DIR}/system/reset_cause.c
     ${MERLIN_APP_DIR}/system/boot_id.c
+    ${MERLIN_APP_DIR}/system/link_state.c
     # proto
     ${MERLIN_APP_DIR}/proto/proto_task.c
     ${MERLIN_APP_DIR}/proto/dispatch.c

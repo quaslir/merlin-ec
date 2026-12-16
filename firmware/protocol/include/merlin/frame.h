@@ -29,6 +29,16 @@
 #define MEC_PROTO_MAJOR       1U
 #define MEC_PROTO_MINOR       0U
 
+/* Response flags */
+#define MEC_FLAG_EVT         (1U << 0)
+#define MEC_FLAG_FRESH       (1U << 1)
+#define MEC_FLAG_BOOTLOADER  (1U << 2)
+#define MEC_FLAG_ASYNC       (1U << 3)
+#define MEC_FLAG_CACHED      (1U << 4)
+/* Request flags */
+#define MEC_FLAG_RETRY       (1U << 0)
+
+
 typedef struct {
     uint8_t sof;
     uint8_t cmd;

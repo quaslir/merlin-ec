@@ -3,6 +3,7 @@
 #include "cmd_core.h"
 #include "merlin/frame.h"
 #include "merlin/status.h"
+#include "system/link_state.h"
 #include <stdint.h>
 #include <stddef.h>
 static const mec_cmd_entry_t cmd_table[] = {
@@ -28,7 +29,7 @@ void mec_dispatch(const mec_frame_t *req, mec_frame_t *resp)
     resp->sof = MEC_FRAME_SOF_RESP;
     resp->cmd = req->cmd;
     resp->seq = req->seq;
-    resp->flags = 0;
+    resp->flags = link_state_flags();
     resp->len = 0;
 
     const mec_cmd_entry_t *e = find_cmd(req->cmd);
