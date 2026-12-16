@@ -4,8 +4,12 @@
 #include "merlin/frame.h"
 #include "merlin/status.h"
 #include "stm32f3xx.h"
+#include <cmsis_gcc.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdbool.h>
+#include "kestrel/critical.h"
+#include "system/reset_cause.h"
 #define SPI_FRAME_MAX 256U
 
 static uint8_t tx_buf[256];
@@ -13,8 +17,10 @@ static volatile uint8_t rx_buf[SPI_FRAME_MAX];
 static uint8_t req_buf[SPI_FRAME_MAX];
 static volatile uint16_t last_rx_len;
 static volatile uint16_t tx_len;
-static mec_frame_t req;
+static mec_frame_t req, rx_frame;
 static volatile uint32_t spi_req_ok = 0;
+static volatile uint32_t rx_dropped_busy = 0;
+static volatile spi_req_state_t req_state = SPI_REQ_NONE;
 static void spi_arm(void)
 {
     SPI2->CR1 = 0; // disable SPI
@@ -72,11 +78,19 @@ void EXTI15_10_IRQHandler(void)
     memcpy(req_buf, (const uint8_t*) rx_buf, last_rx_len);
 
     if(last_rx_len > 0 && req_buf[0] == MEC_FRAME_SOF_REQ) {
-        int r = mec_frame_decode(req_buf, last_rx_len, MEC_FRAME_SOF_REQ, &req);
+        int r = mec_frame_decode(req_buf, last_rx_len, MEC_FRAME_SOF_REQ, &rx_frame);
         uint8_t cmd = (last_rx_len > MEC_FRAME_OFF_CMD) ? req_buf[MEC_FRAME_OFF_CMD] : 0;
         uint8_t seq = (last_rx_len > MEC_FRAME_OFF_SEQ) ? req_buf[MEC_FRAME_OFF_SEQ] : 0;
         switch (r) {
         case MEC_FRAME_OK :
+            if(req_state != SPI_REQ_NONE) {
+                rx_dropped_busy++;
+            } else {
+                spi_set_armed(rx_frame.cmd, rx_frame.seq, MEC_STATUS_IN_PROGRESS, 0, NULL, 0);
+                req = rx_frame;
+                req_state = SPI_REQ_READY;
+            }
+
             spi_req_ok++;
             break;
         case MEC_FRAME_ERR_CRC :
@@ -125,6 +139,28 @@ void spi_slave_init(void)
     EXTI->IMR |= EXTI_IMR_MR12;   // allow the line
     NVIC_SetPriority(EXTI15_10_IRQn, 5);
     NVIC_EnableIRQ(EXTI15_10_IRQn);
+}
+
+bool spi_slave_take_request(mec_frame_t* out) {
+        bool result = false;
+    KESTREL_CRITICAL {
+
+    if(req_state == SPI_REQ_READY) {
+        *out = req;
+                req_state = SPI_REQ_TAKEN;
+        result = true;
+
+    }
+}
+    return result;
+}
+
+void spi_slave_respond(const mec_frame_t* resp) {
+    if(!resp) return;
+    KESTREL_CRITICAL {
+        spi_set_armed(resp->cmd, resp->seq, resp->status, resp->flags, resp->payload, resp->len);
+        req_state = SPI_REQ_NONE;
+    }
 }
 
 uint16_t spi_slave_last_rx_len(void)

@@ -3,7 +3,8 @@
 #include "kestrel/task.h"
 #include "merlin/frame.h"
 #include "uart.h"
-#include "uart_rx.h"
+#include "drivers/uart_rx.h"
+#include "drivers/spi_slave.h"
 #include "merlin/cobs.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -65,7 +66,7 @@ void proto_task(void *arg)
     (void)arg;
     uint8_t chunk[64];
     for (;;) {
-        uart_rx_wait(KESTREL_WAIT_FOREVER);
+        uart_rx_wait(1);
         size_t n = uart_rx_read(chunk, sizeof(chunk));
 
         for (size_t i = 0; i < n; i++) {
@@ -86,6 +87,11 @@ void proto_task(void *arg)
             } else {
                 rx_acc[rx_len++] = byte;
             }
+        }
+
+        if(spi_slave_take_request(&req)) {
+            mec_dispatch(&req, &resp);
+            spi_slave_respond(&resp);
         }
     }
 }

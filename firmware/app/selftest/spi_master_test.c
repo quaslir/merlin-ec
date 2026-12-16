@@ -18,7 +18,7 @@
 #define SPI3_AF        6U
 #define XFER_LEN       16U
 #define TEST_SEQ       7U
-#define CORRUPT_CRC    1   /* 1: flip last CRC byte, expect BAD_CRC */
+#define CORRUPT_CRC    0  /* 1: flip last CRC byte, expect BAD_CRC */
 
 static volatile uint8_t rx_buf[XFER_LEN];
 static uint8_t req[XFER_LEN];
