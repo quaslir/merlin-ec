@@ -10,8 +10,11 @@
 
 static uint8_t tx_buf[256];
 static volatile uint8_t rx_buf[SPI_FRAME_MAX];
+static uint8_t req_buf[SPI_FRAME_MAX];
 static volatile uint16_t last_rx_len;
 static volatile uint16_t tx_len;
+static mec_frame_t req;
+static volatile uint32_t spi_req_ok = 0;
 static void spi_arm(void)
 {
     SPI2->CR1 = 0; // disable SPI
@@ -66,6 +69,30 @@ void EXTI15_10_IRQHandler(void)
     EXTI->PR = EXTI_PR_PR12;
     last_rx_len = (uint16_t)(SPI_FRAME_MAX - DMA1_Channel4->CNDTR);
 
+    memcpy(req_buf, (const uint8_t*) rx_buf, last_rx_len);
+
+    if(last_rx_len > 0 && req_buf[0] == MEC_FRAME_SOF_REQ) {
+        int r = mec_frame_decode(req_buf, last_rx_len, MEC_FRAME_SOF_REQ, &req);
+        uint8_t cmd = (last_rx_len > MEC_FRAME_OFF_CMD) ? req_buf[MEC_FRAME_OFF_CMD] : 0;
+        uint8_t seq = (last_rx_len > MEC_FRAME_OFF_SEQ) ? req_buf[MEC_FRAME_OFF_SEQ] : 0;
+        switch (r) {
+        case MEC_FRAME_OK :
+            spi_req_ok++;
+            break;
+        case MEC_FRAME_ERR_CRC :
+            spi_set_armed(cmd, seq, MEC_STATUS_BAD_CRC, 0, NULL, 0);
+            break;
+        default:
+            spi_set_armed(cmd, seq, MEC_STATUS_BAD_FRAME, 0, NULL, 0);
+            break;
+        }
+    } else {
+                // otherwise: read, keep armed frame
+    }
+
+
+
+
     // clear TX FIFO
     RCC->APB1RSTR |= RCC_APB1RSTR_SPI2RST;
     RCC->APB1RSTR &= ~RCC_APB1RSTR_SPI2RST;
@@ -103,4 +130,8 @@ void spi_slave_init(void)
 uint16_t spi_slave_last_rx_len(void)
 {
     return last_rx_len;
+}
+
+uint32_t spi_slave_req_ok(void) {
+    return spi_req_ok;
 }

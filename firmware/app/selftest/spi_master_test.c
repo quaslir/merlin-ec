@@ -4,7 +4,10 @@
 // Built only with -DSPI_SELFTEST=ON.
 
 #include "spi_master_test.h"
+#include "drivers/spi_slave.h"
+#include "proto/commands.h"
 #include "kestrel/task.h"
+#include "merlin/frame.h"
 #include "stm32f3xx.h"
 #include "uart.h"
 #include <stdint.h>
@@ -13,9 +16,12 @@
 #define SPI3_FIRST_PIN 10U
 #define SPI3_LAST_PIN  12U
 #define SPI3_AF        6U
-#define XFER_LEN       8U
+#define XFER_LEN       16U
+#define TEST_SEQ       7U
+#define CORRUPT_CRC    1   /* 1: flip last CRC byte, expect BAD_CRC */
 
 static volatile uint8_t rx_buf[XFER_LEN];
+static uint8_t req[XFER_LEN];
 
 static uint8_t xfer(uint8_t tx)
 {
@@ -27,12 +33,28 @@ static uint8_t xfer(uint8_t tx)
     return *(volatile uint8_t *)&SPI3->DR;
 }
 
+static void cs_low(void)  { GPIOB->BRR  = (1U << CS_PIN); }
+
+static void cs_high(void)
+{
+    while (SPI3->SR & SPI_SR_BSY) {
+    }
+    GPIOB->BSRR = (1U << CS_PIN);
+}
+
 static void put_hex(uint8_t b)
 {
     static const char hex[] = "0123456789abcdef";
     uart_putc(hex[b >> 4]);
     uart_putc(hex[b & 0x0F]);
     uart_putc(' ');
+}
+
+static void put_str(const char *s)
+{
+    while (*s) {
+        uart_putc(*s++);
+    }
 }
 
 void spi_master_test_init(void)
@@ -56,44 +78,51 @@ void spi_master_test_init(void)
     SPI3->CR1 |= SPI_CR1_SPE;
 }
 
-static void put_str(const char *s)
-{
-    while (*s) {
-        uart_putc(*s++);
-    }
-}
-
-static void put_sr(const char *label, uint32_t sr)
-{
-    put_str(label);
-    put_hex((uint8_t)(sr >> 8));
-    put_hex((uint8_t)sr);
-    put_str(" FTLVL=");
-    uart_putc((char)('0' + ((sr & SPI_SR_FTLVL) >> SPI_SR_FTLVL_Pos)));
-    put_str(" OVR=");
-    uart_putc((sr & SPI_SR_OVR) ? '1' : '0');
-    put_str("\r\n");
-}
-
 void spi_master_test_task(void *arg)
 {
     (void)arg;
 
-    put_sr("start SPI2 SR=", SPI2->SR); // before any transfer
+    mec_frame_t f = {0};
+    f.sof = MEC_FRAME_SOF_REQ;
+    f.cmd = MEC_CMD_PING;
+    f.seq = TEST_SEQ;
+    f.len = 0;
+    int req_len = mec_frame_encode(&f, req, sizeof(req));
+    if (req_len < 0) {
+        put_str("encode failed\r\n");
+        for (;;) {
+            kestrel_delay(1000);
+        }
+    }
+#if CORRUPT_CRC
+    req[req_len - 1] ^= 0xFFU;
+#endif
+
+    kestrel_delay(2000); // time to open picocom after RESET
 
     for (;;) {
-        GPIOB->BRR = (1U << CS_PIN); // CS down
+        /* write transaction: request frame */
+        cs_low();
+        for (int i = 0; i < req_len; i++) {
+            (void)xfer(req[i]);
+        }
+        cs_high();
+
+        kestrel_delay(1); // T_RECOVER: let EXTI re-arm
+
+        /* read transaction: zeros on MOSI */
+        cs_low();
         for (uint8_t i = 0; i < XFER_LEN; i++) {
             rx_buf[i] = xfer(0x00);
         }
-        while (SPI3->SR & SPI_SR_BSY) {
-        }
-        GPIOB->BSRR = (1U << CS_PIN); // CS up
+        cs_high();
 
         for (uint8_t i = 0; i < XFER_LEN; i++) {
             put_hex(rx_buf[i]);
         }
-        put_sr(" | SPI2 SR=", SPI2->SR);
+        put_str(" ok=");
+        put_hex((uint8_t)spi_slave_req_ok());
+        put_str("\r\n");
 
         kestrel_delay(100);
     }
