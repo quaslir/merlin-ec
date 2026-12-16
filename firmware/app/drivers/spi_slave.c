@@ -22,6 +22,8 @@ static mec_frame_t req, rx_frame;
 static volatile uint32_t spi_req_ok = 0;
 static volatile uint32_t rx_dropped_busy = 0;
 static volatile spi_req_state_t req_state = SPI_REQ_NONE;
+static mec_frame_t pending_resp;
+static volatile bool resp_pending = false;
 static void spi_arm(void)
 {
     SPI2->CR1 = 0; // disable SPI
@@ -107,7 +109,13 @@ void EXTI15_10_IRQHandler(void)
 
 
 
-
+    if(resp_pending) {
+        spi_set_armed(pending_resp.cmd
+            , pending_resp.seq
+            , pending_resp.status, pending_resp.flags, pending_resp.payload, pending_resp.len);
+        resp_pending = false;
+        req_state = SPI_REQ_NONE;
+    }
     // clear TX FIFO
     RCC->APB1RSTR |= RCC_APB1RSTR_SPI2RST;
     RCC->APB1RSTR &= ~RCC_APB1RSTR_SPI2RST;
@@ -159,8 +167,14 @@ bool spi_slave_take_request(mec_frame_t* out) {
 void spi_slave_respond(const mec_frame_t* resp) {
     if(!resp) return;
     KESTREL_CRITICAL {
+        if(GPIOB->IDR & (1U << 12)) { // check NSS
+
         spi_set_armed(resp->cmd, resp->seq, resp->status, resp->flags, resp->payload, resp->len);
         req_state = SPI_REQ_NONE;
+    }  else {
+        pending_resp = *resp;
+        resp_pending = true;
+    }
     }
 }
 

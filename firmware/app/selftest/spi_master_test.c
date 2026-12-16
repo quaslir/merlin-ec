@@ -2,13 +2,13 @@
 // SPI3 master loopback test: plays the Pi against the SPI2 slave.
 // Jumpers: PC10->PB13 (SCK), PC12->PB15 (MOSI), PB14->PC11 (MISO), PB1->PB12 (NSS).
 // Built only with -DSPI_SELFTEST=ON.
-// Scenario: PING (expect FRESH) -> HELLO -> PING loop (expect FRESH cleared).
+// Scenario: PING (FRESH) -> HELLO -> respond while NSS low -> PING loop.
 
 #include "spi_master_test.h"
 #include "drivers/spi_slave.h"
+#include "proto/cmd_core.h"
 #include "proto/commands.h"
 #include "kestrel/task.h"
-#include "merlin/bytes.h"
 #include "merlin/frame.h"
 #include "merlin/status.h"
 #include "stm32f3xx.h"
@@ -20,12 +20,17 @@
 #define SPI3_LAST_PIN  12U
 #define SPI3_AF        6U
 #define READ_LEN       24U  /* HELLO response = 12 + 8 = 20 bytes */
+#define T_RECOVER_MS   2U   /* gap after a write: EXTI re-arm + proto_task answer */
+#define NSS_HOLD_MS    5U   /* hold NSS low so the EC answers mid-transaction */
 #define CORRUPT_CRC    0    /* 1: flip last CRC byte of every request, expect BAD_CRC */
 
 static uint8_t tx_req[MEC_FRAME_MAX_LEN];
 static uint8_t rx_resp[READ_LEN];
 static mec_frame_t resp;
 static uint8_t next_seq = 1;
+static uint8_t last_seq;
+
+/* ---- low level ---------------------------------------------------------- */
 
 static uint8_t xfer(uint8_t tx)
 {
@@ -45,6 +50,8 @@ static void cs_high(void)
     }
     GPIOB->BSRR = (1U << CS_PIN);
 }
+
+/* ---- printing ----------------------------------------------------------- */
 
 static void put_str(const char *s)
 {
@@ -82,8 +89,10 @@ static const char *status_name(uint8_t s)
     }
 }
 
-/* One command: write transaction, T_RECOVER, read transaction, print. */
-static void transact(const char *label, uint8_t cmd, const uint8_t *payload, uint16_t len)
+/* ---- transactions ------------------------------------------------------- */
+
+/* Write transaction: encode and send one request frame. */
+static void send_req(uint8_t cmd, const uint8_t *payload, uint16_t len)
 {
     mec_frame_t f = {0};
     f.sof = MEC_FRAME_SOF_REQ;
@@ -93,11 +102,11 @@ static void transact(const char *label, uint8_t cmd, const uint8_t *payload, uin
     for (uint16_t i = 0; i < len; i++) {
         f.payload[i] = payload[i];
     }
+    last_seq = f.seq;
 
     int n = mec_frame_encode(&f, tx_req, sizeof(tx_req));
     if (n < 0) {
-        put_str(label);
-        put_str(": encode failed\r\n");
+        put_str("encode failed\r\n");
         return;
     }
 #if CORRUPT_CRC
@@ -109,10 +118,15 @@ static void transact(const char *label, uint8_t cmd, const uint8_t *payload, uin
         (void)xfer(tx_req[i]);
     }
     cs_high();
+}
 
-    kestrel_delay(2); /* T_RECOVER + time for proto_task to answer */
-
+/* Read transaction; hold_ms keeps NSS low before clocking (0 = normal). */
+static void read_and_print(const char *label, uint32_t hold_ms)
+{
     cs_low();
+    if (hold_ms) {
+        kestrel_delay(hold_ms); /* EC answers while NSS is low -> deferred */
+    }
     for (uint8_t i = 0; i < READ_LEN; i++) {
         rx_resp[i] = xfer(0x00);
     }
@@ -138,14 +152,14 @@ static void transact(const char *label, uint8_t cmd, const uint8_t *payload, uin
         put_str(" len=");
         put_hex((uint8_t)resp.len);
         put_str(" crc=ok");
-        if (resp.seq != f.seq) {
+        if (resp.seq != last_seq) {
             put_str("  !! seq mismatch, sent ");
-            put_hex(f.seq);
+            put_hex(last_seq);
         }
     }
     put_str("\r\n");
 
-    /* line 2: payload bytes */
+    /* line 2: payload */
     if (r == MEC_FRAME_OK && resp.len > 0) {
         put_str("   payload: ");
         for (uint16_t i = 0; i < resp.len; i++) {
@@ -165,6 +179,16 @@ static void transact(const char *label, uint8_t cmd, const uint8_t *payload, uin
     put_hex((uint8_t)spi_slave_req_ok());
     put_str("\r\n");
 }
+
+/* One normal command: write, wait T_RECOVER, read. */
+static void transact(const char *label, uint8_t cmd, const uint8_t *payload, uint16_t len)
+{
+    send_req(cmd, payload, len);
+    kestrel_delay(T_RECOVER_MS);
+    read_and_print(label, 0);
+}
+
+/* ---- init and task ------------------------------------------------------ */
 
 void spi_master_test_init(void)
 {
@@ -194,13 +218,21 @@ void spi_master_test_task(void *arg)
 
     kestrel_delay(2000); // time to open picocom after RESET
 
-    put_str("\r\n=== SPI selftest: PING -> HELLO -> PING loop ===\r\n");
-    transact("PING ", MEC_CMD_PING, NULL, 0);                     /* expect FRESH */
-    transact("HELLO", MEC_CMD_HELLO, hello_req, HELLO_REQ_LEN);   /* proto 1.0 + boot_id */
-    put_str("--- loop ---\r\n");
+    put_str("\r\n=== SPI selftest ===\r\n");
 
+    put_str("--- handshake ---\r\n");
+    transact("PING ", MEC_CMD_PING, NULL, 0);                    /* expect FRESH */
+    transact("HELLO", MEC_CMD_HELLO, hello_req, HELLO_REQ_LEN);  /* proto 1.0 + boot_id */
+
+    put_str("--- respond while NSS low ---\r\n");
+    send_req(MEC_CMD_PING, NULL, 0);  /* no gap: read starts right away */
+    read_and_print("RD1  ", NSS_HOLD_MS); /* expect IN_PROGRESS, crc ok */
+    kestrel_delay(1);
+    read_and_print("RD2  ", 0);           /* expect OK, armed on NSS rise */
+
+    put_str("--- loop ---\r\n");
     for (;;) {
-        transact("PING ", MEC_CMD_PING, NULL, 0);                 /* expect flags=00 */
+        transact("PING ", MEC_CMD_PING, NULL, 0);                /* expect flags=00 */
         kestrel_delay(500);
     }
 }
