@@ -2,7 +2,8 @@
 // SPI3 master loopback test: plays the Pi against the SPI2 slave.
 // Jumpers: PC10->PB13 (SCK), PC12->PB15 (MOSI), PB14->PC11 (MISO), PB1->PB12 (NSS).
 // Built only with -DSPI_SELFTEST=ON.
-// Scenario: PING (FRESH) -> HELLO -> respond while NSS low -> replay cache -> PING loop.
+// Scenario: PING (FRESH) -> HELLO -> respond while NSS low -> replay cache
+//           -> ISR worst case -> PING loop.
 
 #include "spi_master_test.h"
 #include "drivers/spi_slave.h"
@@ -19,9 +20,12 @@
 #define SPI3_FIRST_PIN 10U
 #define SPI3_LAST_PIN  12U
 #define SPI3_AF        6U
-#define READ_LEN       24U  /* HELLO response = 12 + 8 = 20 bytes */
+#define BIG_LEN        200U                 /* big PING payload for ISR timing */
+#define READ_LEN       (12U + BIG_LEN + 4U) /* fits the echo of BIG_LEN */
+#define PRINT_LEN      24U                  /* print only the first bytes */
 #define T_RECOVER_MS   2U   /* gap after a write: EXTI re-arm + proto_task answer */
 #define NSS_HOLD_MS    5U   /* hold NSS low so the EC answers mid-transaction */
+#define CORE_MHZ       72U
 #define CORRUPT_CRC    0    /* 1: flip last CRC byte of every request, expect BAD_CRC */
 
 static uint8_t tx_req[MEC_FRAME_MAX_LEN];
@@ -29,6 +33,7 @@ static uint8_t rx_resp[READ_LEN];
 static mec_frame_t resp;
 static uint8_t next_seq = 1;
 static uint8_t last_seq;
+static uint8_t big[BIG_LEN];
 
 /* ---- low level ---------------------------------------------------------- */
 
@@ -65,6 +70,12 @@ static void put_hex(uint8_t b)
     static const char hex[] = "0123456789abcdef";
     uart_putc(hex[b >> 4]);
     uart_putc(hex[b & 0x0F]);
+}
+
+static void put_hex16(uint16_t v)
+{
+    put_hex((uint8_t)(v >> 8));
+    put_hex((uint8_t)v);
 }
 
 static void put_field(const char *name, uint8_t v)
@@ -133,7 +144,7 @@ static void read_and_print(const char *label, uint32_t hold_ms)
     if (hold_ms) {
         kestrel_delay(hold_ms); /* EC answers while NSS is low -> deferred */
     }
-    for (uint8_t i = 0; i < READ_LEN; i++) {
+    for (uint16_t i = 0; i < READ_LEN; i++) {
         rx_resp[i] = xfer(0x00);
     }
     cs_high();
@@ -159,7 +170,7 @@ static void read_and_print(const char *label, uint32_t hold_ms)
             put_str("(CACHED)");
         }
         put_str(" len=");
-        put_hex((uint8_t)resp.len);
+        put_hex16(resp.len);
         put_str(" crc=ok");
         if (resp.seq != last_seq) {
             put_str("  !! seq mismatch, sent ");
@@ -168,19 +179,23 @@ static void read_and_print(const char *label, uint32_t hold_ms)
     }
     put_str("\r\n");
 
-    /* line 2: payload */
+    /* line 2: payload (first PRINT_LEN bytes) */
     if (r == MEC_FRAME_OK && resp.len > 0) {
         put_str("   payload: ");
-        for (uint16_t i = 0; i < resp.len; i++) {
+        uint16_t n = (resp.len < PRINT_LEN) ? resp.len : PRINT_LEN;
+        for (uint16_t i = 0; i < n; i++) {
             put_hex(resp.payload[i]);
             uart_putc(' ');
+        }
+        if (resp.len > PRINT_LEN) {
+            put_str("...");
         }
         put_str("\r\n");
     }
 
-    /* line 3: raw MISO bytes + counters */
+    /* line 3: raw MISO bytes (first PRINT_LEN) + counters */
     put_str("   raw:     ");
-    for (uint8_t i = 0; i < READ_LEN; i++) {
+    for (uint8_t i = 0; i < PRINT_LEN; i++) {
         put_hex(rx_resp[i]);
         uart_putc(' ');
     }
@@ -238,6 +253,10 @@ void spi_master_test_task(void *arg)
     static const uint8_t pl_a[] = { 0xde, 0xad };
     static const uint8_t pl_b[] = { 0xbe, 0xef };
 
+    for (uint16_t i = 0; i < BIG_LEN; i++) {
+        big[i] = (uint8_t)i;
+    }
+
     kestrel_delay(2000); // time to open picocom after RESET
 
     put_str("\r\n=== SPI selftest ===\r\n");
@@ -257,6 +276,10 @@ void spi_master_test_task(void *arg)
     uint8_t s = last_seq;
     resend("RESND", MEC_CMD_PING, s, pl_a, sizeof(pl_a));       /* CACHED, hits=1 */
     resend("DIFF ", MEC_CMD_PING, s, pl_b, sizeof(pl_b));       /* executed, hits=1 */
+
+    put_str("--- ISR worst case ---\r\n");
+    transact("BIG  ", MEC_CMD_PING, big, BIG_LEN);              /* ISR decodes 212 B */
+    resend("BIGRE", MEC_CMD_PING, last_seq, big, BIG_LEN);      /* decode + cached encode 212 B */
 
     put_str("--- loop ---\r\n");
     for (;;) {

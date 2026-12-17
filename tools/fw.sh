@@ -16,6 +16,7 @@
 # format/format-check default to every tracked .c/.h under firmware/; the
 # style is the repository's .clang-format (linux/ keeps its own and is not
 # touched here).
+#  SPI_SELFTEST=OFF tools/fw.sh flash   build without the SPI3 loopback selftest (for the Pi)
 
 set -euo pipefail
 
@@ -27,12 +28,10 @@ CMD="${1:-build}"
 CLANG_FORMAT="${CLANG_FORMAT:-clang-format}"
 
 configure() {
-    if [[ ! -f "$BUILD_DIR/build.ninja" ]]; then
-        cmake -S "$ROOT/firmware" -B "$BUILD_DIR" -G Ninja \
-              -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
-    fi
+    cmake -S "$ROOT/firmware" -B "$BUILD_DIR" -G Ninja \
+          -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
+          -DSPI_SELFTEST="${SPI_SELFTEST:-ON}"
 }
-
 configure_tests() {
     if [[ ! -f "$TEST_DIR/build.ninja" ]]; then
         cmake -S "$ROOT/firmware/tests" -B "$TEST_DIR" -G Ninja
