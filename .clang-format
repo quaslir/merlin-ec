@@ -6,6 +6,14 @@
 #   - 4-space indentation, no tabs (kernel: 8-wide tabs)
 #   - 100 columns (kernel: 80)
 #   - trailing comments aligned (kernel: not aligned)
+#   - consecutive #defines aligned into columns (kernel: not aligned)
+#
+# Applies to both sources (*.c) and headers (*.h); clang-format treats .h
+# as Language: Cpp, so the single section below covers both.
+#
+# Needs clang-format >= 19 (KeepEmptyLines). Format with:
+#   tools/fw.sh format         rewrite every tracked firmware/*.c and *.h in place
+#   tools/fw.sh format-check   report unformatted .c/.h files, exit 1 if any
 #
 # linux/ has its own .clang-format, a copy of the kernel's, which takes
 # precedence for everything under linux/.
@@ -54,7 +62,10 @@ AlignTrailingComments:
 AlignEscapedNewlines: Left
 AlignOperands: Align
 AlignAfterOpenBracket: Align
-AlignConsecutiveMacros: None
+AlignConsecutiveMacros:
+  Enabled: true
+  AcrossEmptyLines: true
+  AcrossComments: true
 AlignConsecutiveAssignments: None
 AlignConsecutiveDeclarations: None
 
@@ -77,6 +88,8 @@ PenaltyReturnTypeOnItsOwnLine: 60
 # Comments and blank lines: keep hand-written layout
 ReflowComments: false
 MaxEmptyLinesToKeep: 1
+InsertNewlineAtEOF: true
+LineEnding: LF
 KeepEmptyLines:
   AtStartOfBlock: false
 

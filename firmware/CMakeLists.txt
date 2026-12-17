@@ -52,14 +52,21 @@ set(KESTREL_STARTUP_SOURCE ${MERLIN_APP_DIR}/board/startup_stm32f303re.c
 set(KESTREL_LINKER_SCRIPT  ${MERLIN_APP_DIR}/board/stm32f303re.ld
     CACHE FILEPATH "Linker script" FORCE)
 
+# SPI3-master loopback selftest: plays the Pi against SPI2 on the same board.
+# Needs the jumpers from app/selftest/spi_master_test.c; never for the Pi.
+option(SPI_SELFTEST "Build the SPI3-master loopback selftest" OFF)
+
 set(MERLIN_APP_SOURCES
     ${MERLIN_APP_DIR}/main.c
     # drivers
     ${MERLIN_APP_DIR}/drivers/uart_rx.c
-     ${MERLIN_APP_DIR}/drivers/adc.c
+    ${MERLIN_APP_DIR}/drivers/adc.c
+    ${MERLIN_APP_DIR}/drivers/spi_slave.c
     # system
     ${MERLIN_APP_DIR}/system/reset_cause.c
     ${MERLIN_APP_DIR}/system/boot_id.c
+    ${MERLIN_APP_DIR}/system/link_state.c
+    ${MERLIN_APP_DIR}/system/events.c
     # proto
     ${MERLIN_APP_DIR}/proto/proto_task.c
     ${MERLIN_APP_DIR}/proto/dispatch.c
@@ -69,6 +76,10 @@ set(MERLIN_APP_SOURCES
     ${MERLIN_PROTO_DIR}/src/frame.c
     ${MERLIN_PROTO_DIR}/src/cobs.c
 )
+
+if(SPI_SELFTEST)
+    list(APPEND MERLIN_APP_SOURCES ${MERLIN_APP_DIR}/selftest/spi_master_test.c)
+endif()
 
 set(MERLIN_OPENOCD_ARGS "-f;board/st_nucleo_f3.cfg"
     CACHE STRING "OpenOCD arguments for the flash and debug targets")
@@ -142,6 +153,10 @@ target_compile_definitions(merlin_ec PRIVATE
     FW_VERSION_PATCH=${PROJECT_VERSION_PATCH}
     FW_BUILD_ID="${MERLIN_BUILD_ID}")
 
+if(SPI_SELFTEST)
+    target_compile_definitions(merlin_ec PRIVATE MERLIN_SPI_SELFTEST=1)
+endif()
+
 # ---------------------------------------------------------------------------
 # flash / debug
 # ---------------------------------------------------------------------------
@@ -170,4 +185,4 @@ add_custom_target(debug
     VERBATIM
     COMMENT "Debugging merlin_ec.elf (OpenOCD log: ${CMAKE_BINARY_DIR}/openocd.log)")
 
-message(STATUS "merlin-ec firmware ${PROJECT_VERSION} (${MERLIN_BUILD_ID}, ${CMAKE_BUILD_TYPE}), Kestrel v1.0 @ a718887")
+message(STATUS "merlin-ec firmware ${PROJECT_VERSION} (${MERLIN_BUILD_ID}, ${CMAKE_BUILD_TYPE}), Kestrel v1.0 @ a718887, SPI selftest ${SPI_SELFTEST}")

@@ -16,10 +16,10 @@
 
 /* Error codes (always negative, so they cannot be mistaken for a length). */
 typedef enum {
-MEC_COBS_ERR_INVAL = -1,   /* NULL out, or NULL in with n > 0            */
-MEC_COBS_ERR_NOSPC = -2,   /* output does not fit in cap bytes           */
-MEC_COBS_ERR_ZERO = -3,    /* decode: 0x00 found inside encoded data     */
-MEC_COBS_ERR_TRUNC = -4    /* decode: a code byte points past the input  */
+    MEC_COBS_ERR_INVAL = -1, /* NULL out, or NULL in with n > 0            */
+    MEC_COBS_ERR_NOSPC = -2, /* output does not fit in cap bytes           */
+    MEC_COBS_ERR_ZERO = -3,  /* decode: 0x00 found inside encoded data     */
+    MEC_COBS_ERR_TRUNC = -4  /* decode: a code byte points past the input  */
 } mec_cobs_err;
 
 /*
@@ -29,7 +29,7 @@ MEC_COBS_ERR_TRUNC = -4    /* decode: a code byte points past the input  */
  *
  * Returns the number of bytes written (>= 1), or a negative mec_cobs_err.
  */
-int mec_cobs_encode(const uint8_t* in, size_t n, uint8_t* out, size_t cap);
+int mec_cobs_encode(const uint8_t *in, size_t n, uint8_t *out, size_t cap);
 
 /*
  * Decode the COBS data in[0 .. n), without its trailing 0x00 delimiter,
@@ -39,6 +39,6 @@ int mec_cobs_encode(const uint8_t* in, size_t n, uint8_t* out, size_t cap);
  * Returns the number of decoded bytes, or a negative mec_cobs_err.
  * On error, out may hold partially decoded data.
  */
-int mec_cobs_decode(const uint8_t* in, size_t n, uint8_t* out, size_t cap);
+int mec_cobs_decode(const uint8_t *in, size_t n, uint8_t *out, size_t cap);
 
 #endif

@@ -90,7 +90,7 @@ impl Link {
             sof: SOF_REQ,
             ver: VERSION,
             cmd,
-            seq: seq,
+            seq,
             status: 0,
             flags: 0,
             payload,

@@ -3,9 +3,7 @@
 
 #include <stdint.h>
 
-
 void boot_id_init(void);
 uint32_t boot_id_get(void);
-
 
 #endif
