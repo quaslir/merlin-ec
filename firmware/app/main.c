@@ -1,6 +1,7 @@
 #include "drivers/spi_slave.h"
 #include "kestrel/time.h"
 #include "kestrel/task.h"
+#include "merlin/events.h"
 #include "proto/proto_task.h"
 #ifdef MERLIN_SPI_SELFTEST
 #include "selftest/spi_master_test.h"
@@ -41,6 +42,7 @@ int main(void)
     if (clock_setup_72MHz() != CLOCK_OK) {
         ErrorHandler();
     }
+    events_init();
     boot_id_init();
     systick_init(SystemCoreClock);
     uart_rx_init(115200);

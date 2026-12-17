@@ -58,4 +58,8 @@
 #define BOARD_UART_AF      7U /* AF7 = USART2                   */
 #define BOARD_UART_BAUD    115200U
 
+/* IRQ line to the Pi (protocol.md §10): active low, push-pull. Pi side: GPIO25 (pin 22). */
+#define BOARD_EC_IRQ_PORT   GPIOA
+#define BOARD_EC_IRQ_PIN    8U
+
 #endif /* MERLIN_EC_BOARD_H */

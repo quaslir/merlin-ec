@@ -166,6 +166,9 @@ static void read_and_print(const char *label, uint32_t hold_ms)
         if (resp.flags & MEC_FLAG_FRESH) {
             put_str("(FRESH)");
         }
+        if (resp.flags & MEC_FLAG_EVT) {
+            put_str("(EVT)");
+        }
         if (resp.flags & MEC_FLAG_CACHED) {
             put_str("(CACHED)");
         }
@@ -263,6 +266,7 @@ void spi_master_test_task(void *arg)
 
     put_str("--- handshake ---\r\n");
     transact("PING ", MEC_CMD_PING, NULL, 0);                    /* expect FRESH */
+
     transact("HELLO", MEC_CMD_HELLO, hello_req, HELLO_REQ_LEN);  /* proto 1.0 + boot_id */
 
     put_str("--- respond while NSS low ---\r\n");

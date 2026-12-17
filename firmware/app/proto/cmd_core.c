@@ -1,4 +1,5 @@
 #include "cmd_core.h"
+#include "merlin/events.h"
 #include "system/boot_id.h"
 #include "kestrel/time.h"
 #include "merlin/bytes.h"
@@ -79,6 +80,8 @@ uint8_t cmd_hello(const mec_frame_t* req, mec_frame_t* resp) {
     resp->len = HELLO_RESP_LEN;
 
     link_state_hello_done();
+
+    events_clear(MEC_EVENT_EC_BOOT);
 
     return MEC_STATUS_OK;
 }
