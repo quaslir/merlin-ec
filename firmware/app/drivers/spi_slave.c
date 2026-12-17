@@ -24,6 +24,13 @@ static volatile uint32_t rx_dropped_busy = 0;
 static volatile spi_req_state_t req_state = SPI_REQ_NONE;
 static mec_frame_t pending_resp;
 static volatile bool resp_pending = false;
+
+// cache
+
+static mec_frame_t cache_req, cache_resp;
+static volatile bool cache_valid;
+static volatile uint32_t spi_replay_hits = 0;
+
 static void spi_arm(void)
 {
     SPI2->CR1 = 0; // disable SPI
@@ -70,7 +77,15 @@ static void spi_set_armed(uint8_t cmd, uint8_t seq, uint8_t status, uint8_t flag
 
        tx_len = (uint16_t) result;
     }
+static bool cache_match(const mec_frame_t* frame) {
+    if(!cache_valid) return false;
+    if(frame->cmd != cache_req.cmd) return false;
+    if(frame->seq != cache_req.seq) return false;
+    if(frame->len != cache_req.len) return false;
 
+    if(memcmp(frame->payload, cache_req.payload, frame->len) != 0) return false;
+    return true;
+}
 void EXTI15_10_IRQHandler(void)
 {
     if (!(EXTI->PR & EXTI_PR_PR12))
@@ -86,7 +101,12 @@ void EXTI15_10_IRQHandler(void)
         uint8_t seq = (last_rx_len > MEC_FRAME_OFF_SEQ) ? req_buf[MEC_FRAME_OFF_SEQ] : 0;
         switch (r) {
         case MEC_FRAME_OK :
-            if(req_state != SPI_REQ_NONE) {
+            if(cache_match(&rx_frame)) {
+                spi_set_armed(cache_resp.cmd, cache_resp.seq, cache_resp.status, link_state_flags() | MEC_FLAG_CACHED,
+                cache_resp.payload, cache_resp.len);
+                spi_replay_hits++;
+            }
+            else if(req_state != SPI_REQ_NONE) {
                 rx_dropped_busy++;
             } else {
                 spi_set_armed(rx_frame.cmd, rx_frame.seq, MEC_STATUS_IN_PROGRESS, link_state_flags(), NULL, 0);
@@ -167,6 +187,9 @@ bool spi_slave_take_request(mec_frame_t* out) {
 void spi_slave_respond(const mec_frame_t* resp) {
     if(!resp) return;
     KESTREL_CRITICAL {
+        cache_req = req;
+        cache_resp = *resp;
+        cache_valid = true;
         if(GPIOB->IDR & (1U << 12)) { // check NSS
 
         spi_set_armed(resp->cmd, resp->seq, resp->status, resp->flags, resp->payload, resp->len);
@@ -185,4 +208,7 @@ uint16_t spi_slave_last_rx_len(void)
 
 uint32_t spi_slave_req_ok(void) {
     return spi_req_ok;
+}
+uint32_t spi_slave_replay_hits(void) {
+    return spi_replay_hits;
 }

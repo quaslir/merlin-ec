@@ -2,7 +2,7 @@
 // SPI3 master loopback test: plays the Pi against the SPI2 slave.
 // Jumpers: PC10->PB13 (SCK), PC12->PB15 (MOSI), PB14->PC11 (MISO), PB1->PB12 (NSS).
 // Built only with -DSPI_SELFTEST=ON.
-// Scenario: PING (FRESH) -> HELLO -> respond while NSS low -> PING loop.
+// Scenario: PING (FRESH) -> HELLO -> respond while NSS low -> replay cache -> PING loop.
 
 #include "spi_master_test.h"
 #include "drivers/spi_slave.h"
@@ -91,13 +91,13 @@ static const char *status_name(uint8_t s)
 
 /* ---- transactions ------------------------------------------------------- */
 
-/* Write transaction: encode and send one request frame. */
-static void send_req(uint8_t cmd, const uint8_t *payload, uint16_t len)
+/* Write transaction with an explicit seq. */
+static void send_req_seq(uint8_t cmd, uint8_t seq, const uint8_t *payload, uint16_t len)
 {
     mec_frame_t f = {0};
     f.sof = MEC_FRAME_SOF_REQ;
     f.cmd = cmd;
-    f.seq = next_seq++;
+    f.seq = seq;
     f.len = len;
     for (uint16_t i = 0; i < len; i++) {
         f.payload[i] = payload[i];
@@ -118,6 +118,12 @@ static void send_req(uint8_t cmd, const uint8_t *payload, uint16_t len)
         (void)xfer(tx_req[i]);
     }
     cs_high();
+}
+
+/* Write transaction with a fresh seq. */
+static void send_req(uint8_t cmd, const uint8_t *payload, uint16_t len)
+{
+    send_req_seq(cmd, next_seq++, payload, len);
 }
 
 /* Read transaction; hold_ms keeps NSS low before clocking (0 = normal). */
@@ -149,6 +155,9 @@ static void read_and_print(const char *label, uint32_t hold_ms)
         if (resp.flags & MEC_FLAG_FRESH) {
             put_str("(FRESH)");
         }
+        if (resp.flags & MEC_FLAG_CACHED) {
+            put_str("(CACHED)");
+        }
         put_str(" len=");
         put_hex((uint8_t)resp.len);
         put_str(" crc=ok");
@@ -169,7 +178,7 @@ static void read_and_print(const char *label, uint32_t hold_ms)
         put_str("\r\n");
     }
 
-    /* line 3: raw MISO bytes */
+    /* line 3: raw MISO bytes + counters */
     put_str("   raw:     ");
     for (uint8_t i = 0; i < READ_LEN; i++) {
         put_hex(rx_resp[i]);
@@ -177,6 +186,8 @@ static void read_and_print(const char *label, uint32_t hold_ms)
     }
     put_str(" ok=");
     put_hex((uint8_t)spi_slave_req_ok());
+    put_str(" hits=");
+    put_hex((uint8_t)spi_slave_replay_hits());
     put_str("\r\n");
 }
 
@@ -184,6 +195,15 @@ static void read_and_print(const char *label, uint32_t hold_ms)
 static void transact(const char *label, uint8_t cmd, const uint8_t *payload, uint16_t len)
 {
     send_req(cmd, payload, len);
+    kestrel_delay(T_RECOVER_MS);
+    read_and_print(label, 0);
+}
+
+/* Same as transact, but reuses an explicit seq (host resend, §9.3). */
+static void resend(const char *label, uint8_t cmd, uint8_t seq,
+                   const uint8_t *payload, uint16_t len)
+{
+    send_req_seq(cmd, seq, payload, len);
     kestrel_delay(T_RECOVER_MS);
     read_and_print(label, 0);
 }
@@ -215,6 +235,8 @@ void spi_master_test_task(void *arg)
 {
     (void)arg;
     static const uint8_t hello_req[HELLO_REQ_LEN] = { MEC_PROTO_MAJOR, MEC_PROTO_MINOR, 0, 0 };
+    static const uint8_t pl_a[] = { 0xde, 0xad };
+    static const uint8_t pl_b[] = { 0xbe, 0xef };
 
     kestrel_delay(2000); // time to open picocom after RESET
 
@@ -225,10 +247,16 @@ void spi_master_test_task(void *arg)
     transact("HELLO", MEC_CMD_HELLO, hello_req, HELLO_REQ_LEN);  /* proto 1.0 + boot_id */
 
     put_str("--- respond while NSS low ---\r\n");
-    send_req(MEC_CMD_PING, NULL, 0);  /* no gap: read starts right away */
-    read_and_print("RD1  ", NSS_HOLD_MS); /* expect IN_PROGRESS, crc ok */
+    send_req(MEC_CMD_PING, NULL, 0);       /* no gap: read starts right away */
+    read_and_print("RD1  ", NSS_HOLD_MS);  /* expect IN_PROGRESS, crc ok */
     kestrel_delay(1);
-    read_and_print("RD2  ", 0);           /* expect OK, armed on NSS rise */
+    read_and_print("RD2  ", 0);            /* expect OK, armed on NSS rise */
+
+    put_str("--- replay cache ---\r\n");
+    transact("NEW  ", MEC_CMD_PING, pl_a, sizeof(pl_a));        /* executed, hits=0 */
+    uint8_t s = last_seq;
+    resend("RESND", MEC_CMD_PING, s, pl_a, sizeof(pl_a));       /* CACHED, hits=1 */
+    resend("DIFF ", MEC_CMD_PING, s, pl_b, sizeof(pl_b));       /* executed, hits=1 */
 
     put_str("--- loop ---\r\n");
     for (;;) {
