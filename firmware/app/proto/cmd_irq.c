@@ -35,3 +35,17 @@ uint8_t cmd_irq_ack(const mec_frame_t*req, mec_frame_t* resp) {
 
     return MEC_STATUS_OK;
 }
+
+uint8_t cmd_irq_set_mask(const mec_frame_t*req, mec_frame_t* resp) {
+    uint32_t mask = mec_get_u32_le(req->payload + IRQ_SET_MASK_REQ_OFF_MASK);
+
+    if(mask & ~MEC_EVENT_ALL) {
+        return MEC_STATUS_INVALID_PARAM;
+    }
+
+    uint32_t stored = events_set_mask(mask);
+    resp->len = IRQ_SET_MASK_RESP_LEN;
+    mec_put_u32_le(resp->payload + IRQ_SET_MASK_RESP_OFF_MASK, stored);
+
+    return MEC_STATUS_OK;
+}

@@ -16,7 +16,8 @@ static const mec_cmd_entry_t cmd_table[] = {
       .max_len = HELLO_REQ_LEN,
       .handler = cmd_hello },
     {.cmd = MEC_CMD_IRQ_STATUS, .min_len = 0, .max_len = 0, .handler = cmd_irq_status},
-    {.cmd = MEC_CMD_IRQ_ACK, .min_len = IRQ_ACK_REQ_LEN, .max_len = IRQ_ACK_REQ_LEN, .handler = cmd_irq_ack}
+    {.cmd = MEC_CMD_IRQ_ACK, .min_len = IRQ_ACK_REQ_LEN, .max_len = IRQ_ACK_REQ_LEN, .handler = cmd_irq_ack},
+    {.cmd = MEC_CMD_IRQ_SET_MASK, .min_len = IRQ_SET_MASK_REQ_LEN, .max_len = IRQ_SET_MASK_REQ_LEN, .handler = cmd_irq_set_mask}
 };
 
 #define CMD_COUNT (sizeof(cmd_table) / sizeof(cmd_table[0]))
