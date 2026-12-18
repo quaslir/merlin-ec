@@ -22,5 +22,6 @@
 
 
 uint8_t cmd_irq_status(const mec_frame_t*req, mec_frame_t* resp);
+uint8_t cmd_irq_ack(const mec_frame_t*req, mec_frame_t* resp);
 
 #endif
