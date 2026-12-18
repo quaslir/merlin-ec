@@ -23,10 +23,10 @@
 #define BIG_LEN        200U                 /* big PING payload for ISR timing */
 #define READ_LEN       (12U + BIG_LEN + 4U) /* fits the echo of BIG_LEN */
 #define PRINT_LEN      24U                  /* print only the first bytes */
-#define T_RECOVER_MS   2U   /* gap after a write: EXTI re-arm + proto_task answer */
-#define NSS_HOLD_MS    5U   /* hold NSS low so the EC answers mid-transaction */
+#define T_RECOVER_MS   2U                   /* gap after a write: EXTI re-arm + proto_task answer */
+#define NSS_HOLD_MS    5U                   /* hold NSS low so the EC answers mid-transaction */
 #define CORE_MHZ       72U
-#define CORRUPT_CRC    0    /* 1: flip last CRC byte of every request, expect BAD_CRC */
+#define CORRUPT_CRC    0 /* 1: flip last CRC byte of every request, expect BAD_CRC */
 
 static uint8_t tx_req[MEC_FRAME_MAX_LEN];
 static uint8_t rx_resp[READ_LEN];
@@ -47,7 +47,10 @@ static uint8_t xfer(uint8_t tx)
     return *(volatile uint8_t *)&SPI3->DR;
 }
 
-static void cs_low(void) { GPIOB->BRR = (1U << CS_PIN); }
+static void cs_low(void)
+{
+    GPIOB->BRR = (1U << CS_PIN);
+}
 
 static void cs_high(void)
 {
@@ -88,15 +91,24 @@ static void put_field(const char *name, uint8_t v)
 static const char *status_name(uint8_t s)
 {
     switch (s) {
-    case MEC_STATUS_OK:              return "OK";
-    case MEC_STATUS_IN_PROGRESS:     return "IN_PROGRESS";
-    case MEC_STATUS_NO_REQUEST:      return "NO_REQUEST";
-    case MEC_STATUS_BAD_CRC:         return "BAD_CRC";
-    case MEC_STATUS_BAD_FRAME:       return "BAD_FRAME";
-    case MEC_STATUS_INVALID_COMMAND: return "INVALID_COMMAND";
-    case MEC_STATUS_INVALID_LENGTH:  return "INVALID_LENGTH";
-    case MEC_STATUS_NOT_PERMITTED:   return "NOT_PERMITTED";
-    default:                         return "?";
+    case MEC_STATUS_OK:
+        return "OK";
+    case MEC_STATUS_IN_PROGRESS:
+        return "IN_PROGRESS";
+    case MEC_STATUS_NO_REQUEST:
+        return "NO_REQUEST";
+    case MEC_STATUS_BAD_CRC:
+        return "BAD_CRC";
+    case MEC_STATUS_BAD_FRAME:
+        return "BAD_FRAME";
+    case MEC_STATUS_INVALID_COMMAND:
+        return "INVALID_COMMAND";
+    case MEC_STATUS_INVALID_LENGTH:
+        return "INVALID_LENGTH";
+    case MEC_STATUS_NOT_PERMITTED:
+        return "NOT_PERMITTED";
+    default:
+        return "?";
     }
 }
 
@@ -105,7 +117,7 @@ static const char *status_name(uint8_t s)
 /* Write transaction with an explicit seq. */
 static void send_req_seq(uint8_t cmd, uint8_t seq, const uint8_t *payload, uint16_t len)
 {
-    mec_frame_t f = {0};
+    mec_frame_t f = { 0 };
     f.sof = MEC_FRAME_SOF_REQ;
     f.cmd = cmd;
     f.seq = seq;
@@ -218,8 +230,8 @@ static void transact(const char *label, uint8_t cmd, const uint8_t *payload, uin
 }
 
 /* Same as transact, but reuses an explicit seq (host resend, §9.3). */
-static void resend(const char *label, uint8_t cmd, uint8_t seq,
-                   const uint8_t *payload, uint16_t len)
+static void resend(const char *label, uint8_t cmd, uint8_t seq, const uint8_t *payload,
+                   uint16_t len)
 {
     send_req_seq(cmd, seq, payload, len);
     kestrel_delay(T_RECOVER_MS);
@@ -265,29 +277,29 @@ void spi_master_test_task(void *arg)
     put_str("\r\n=== SPI selftest ===\r\n");
 
     put_str("--- handshake ---\r\n");
-    transact("PING ", MEC_CMD_PING, NULL, 0);                    /* expect FRESH */
+    transact("PING ", MEC_CMD_PING, NULL, 0); /* expect FRESH */
 
-    transact("HELLO", MEC_CMD_HELLO, hello_req, HELLO_REQ_LEN);  /* proto 1.0 + boot_id */
+    transact("HELLO", MEC_CMD_HELLO, hello_req, HELLO_REQ_LEN); /* proto 1.0 + boot_id */
 
     put_str("--- respond while NSS low ---\r\n");
-    send_req(MEC_CMD_PING, NULL, 0);       /* no gap: read starts right away */
-    read_and_print("RD1  ", NSS_HOLD_MS);  /* expect IN_PROGRESS, crc ok */
+    send_req(MEC_CMD_PING, NULL, 0);      /* no gap: read starts right away */
+    read_and_print("RD1  ", NSS_HOLD_MS); /* expect IN_PROGRESS, crc ok */
     kestrel_delay(1);
-    read_and_print("RD2  ", 0);            /* expect OK, armed on NSS rise */
+    read_and_print("RD2  ", 0); /* expect OK, armed on NSS rise */
 
     put_str("--- replay cache ---\r\n");
-    transact("NEW  ", MEC_CMD_PING, pl_a, sizeof(pl_a));        /* executed, hits=0 */
+    transact("NEW  ", MEC_CMD_PING, pl_a, sizeof(pl_a)); /* executed, hits=0 */
     uint8_t s = last_seq;
-    resend("RESND", MEC_CMD_PING, s, pl_a, sizeof(pl_a));       /* CACHED, hits=1 */
-    resend("DIFF ", MEC_CMD_PING, s, pl_b, sizeof(pl_b));       /* executed, hits=1 */
+    resend("RESND", MEC_CMD_PING, s, pl_a, sizeof(pl_a)); /* CACHED, hits=1 */
+    resend("DIFF ", MEC_CMD_PING, s, pl_b, sizeof(pl_b)); /* executed, hits=1 */
 
     put_str("--- ISR worst case ---\r\n");
-    transact("BIG  ", MEC_CMD_PING, big, BIG_LEN);              /* ISR decodes 212 B */
-    resend("BIGRE", MEC_CMD_PING, last_seq, big, BIG_LEN);      /* decode + cached encode 212 B */
+    transact("BIG  ", MEC_CMD_PING, big, BIG_LEN);         /* ISR decodes 212 B */
+    resend("BIGRE", MEC_CMD_PING, last_seq, big, BIG_LEN); /* decode + cached encode 212 B */
 
     put_str("--- loop ---\r\n");
     for (;;) {
-        transact("PING ", MEC_CMD_PING, NULL, 0);                /* expect flags=00 */
+        transact("PING ", MEC_CMD_PING, NULL, 0); /* expect flags=00 */
         kestrel_delay(500);
     }
 }

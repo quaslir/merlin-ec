@@ -12,8 +12,6 @@
 #include <stdint.h>
 #include <string.h>
 
-
-
 uint8_t cmd_ping(const mec_frame_t *req, mec_frame_t *resp)
 {
     memcpy(resp->payload, req->payload, req->len);
@@ -64,10 +62,11 @@ uint8_t cmd_get_version(const mec_frame_t *req, mec_frame_t *resp)
     return MEC_STATUS_OK;
 }
 
-uint8_t cmd_hello(const mec_frame_t* req, mec_frame_t* resp) {
+uint8_t cmd_hello(const mec_frame_t *req, mec_frame_t *resp)
+{
     uint8_t host_major = req->payload[HELLO_REQ_OFF_HOST_MAJOR];
 
-    if(host_major != MEC_PROTO_MAJOR) {
+    if (host_major != MEC_PROTO_MAJOR) {
         resp->len = 0;
         return MEC_STATUS_NOT_PERMITTED;
     }

@@ -57,38 +57,46 @@ static void spi_arm(void)
     SPI2->CR1 |= SPI_CR1_SPE; // spi enable
 }
 
-
 static void spi_set_armed(uint8_t cmd, uint8_t seq, uint8_t status, uint8_t flags,
-    const uint8_t* payload, uint16_t len) {
-        mec_frame_t frame;
-        frame.sof = MEC_FRAME_SOF_RESP;
-        frame.cmd = cmd;
-        frame.seq = seq;
-        frame.status = status;
-        frame.flags = flags;
-        frame.len = len;
-        if(len > 0 && len <= MEC_FRAME_MAX_PAYLOAD) {
+                          const uint8_t *payload, uint16_t len)
+{
+    mec_frame_t frame;
+    frame.sof = MEC_FRAME_SOF_RESP;
+    frame.cmd = cmd;
+    frame.seq = seq;
+    frame.status = status;
+    frame.flags = flags;
+    frame.len = len;
+    if (len > 0 && len <= MEC_FRAME_MAX_PAYLOAD) {
         memcpy(frame.payload, payload, len);
-        }
-       int result = mec_frame_encode(&frame, tx_buf, sizeof(tx_buf));
-
-       if(result < 0) return;
-       if(result < tx_len) {
-           memset(tx_buf + result, 0, tx_len - result);
-       }
-       tx_len = (uint16_t) result;
     }
-static bool cache_match(const mec_frame_t* frame) {
-    if(!cache_valid) return false;
-    if(frame->cmd != cache_req.cmd) return false;
-    if(frame->seq != cache_req.seq) return false;
-    if(frame->len != cache_req.len) return false;
+    int result = mec_frame_encode(&frame, tx_buf, sizeof(tx_buf));
 
-    if(memcmp(frame->payload, cache_req.payload, frame->len) != 0) return false;
+    if (result < 0)
+        return;
+    if (result < tx_len) {
+        memset(tx_buf + result, 0, tx_len - result);
+    }
+    tx_len = (uint16_t)result;
+}
+static bool cache_match(const mec_frame_t *frame)
+{
+    if (!cache_valid)
+        return false;
+    if (frame->cmd != cache_req.cmd)
+        return false;
+    if (frame->seq != cache_req.seq)
+        return false;
+    if (frame->len != cache_req.len)
+        return false;
+
+    if (memcmp(frame->payload, cache_req.payload, frame->len) != 0)
+        return false;
     return true;
 }
 
-static void frame_copy(mec_frame_t* dst, const mec_frame_t* src) {
+static void frame_copy(mec_frame_t *dst, const mec_frame_t *src)
+{
     dst->sof = src->sof;
     dst->cmd = src->cmd;
     dst->flags = src->flags;
@@ -96,14 +104,12 @@ static void frame_copy(mec_frame_t* dst, const mec_frame_t* src) {
     dst->status = src->status;
 
     dst->len = src->len;
-    if(src->len > MEC_FRAME_MAX_PAYLOAD) {
+    if (src->len > MEC_FRAME_MAX_PAYLOAD) {
         dst->len = 0;
         return;
     }
     memcpy(dst->payload, src->payload, dst->len);
-
 }
-
 
 void EXTI15_10_IRQHandler(void)
 {
@@ -112,30 +118,31 @@ void EXTI15_10_IRQHandler(void)
     EXTI->PR = EXTI_PR_PR12;
     last_rx_len = (uint16_t)(SPI_FRAME_MAX - DMA1_Channel4->CNDTR);
 
-    memcpy(req_buf, (const uint8_t*) rx_buf, last_rx_len);
+    memcpy(req_buf, (const uint8_t *)rx_buf, last_rx_len);
 
-    if(last_rx_len > 0 && req_buf[0] == MEC_FRAME_SOF_REQ) {
+    if (last_rx_len > 0 && req_buf[0] == MEC_FRAME_SOF_REQ) {
         int r = mec_frame_decode(req_buf, last_rx_len, MEC_FRAME_SOF_REQ, &rx_frame);
         uint8_t cmd = (last_rx_len > MEC_FRAME_OFF_CMD) ? req_buf[MEC_FRAME_OFF_CMD] : 0;
         uint8_t seq = (last_rx_len > MEC_FRAME_OFF_SEQ) ? req_buf[MEC_FRAME_OFF_SEQ] : 0;
         switch (r) {
-        case MEC_FRAME_OK :
-            if(cache_match(&rx_frame)) {
-                spi_set_armed(cache_resp.cmd, cache_resp.seq, cache_resp.status, link_state_flags() | MEC_FLAG_CACHED,
-                cache_resp.payload, cache_resp.len);
+        case MEC_FRAME_OK:
+            if (cache_match(&rx_frame)) {
+                spi_set_armed(cache_resp.cmd, cache_resp.seq, cache_resp.status,
+                              link_state_flags() | MEC_FLAG_CACHED, cache_resp.payload,
+                              cache_resp.len);
                 spi_replay_hits++;
-            }
-            else if(req_state != SPI_REQ_NONE) {
+            } else if (req_state != SPI_REQ_NONE) {
                 rx_dropped_busy++;
             } else {
-                spi_set_armed(rx_frame.cmd, rx_frame.seq, MEC_STATUS_IN_PROGRESS, link_state_flags(), NULL, 0);
-               frame_copy(&req, &rx_frame);
+                spi_set_armed(rx_frame.cmd, rx_frame.seq, MEC_STATUS_IN_PROGRESS,
+                              link_state_flags(), NULL, 0);
+                frame_copy(&req, &rx_frame);
                 req_state = SPI_REQ_READY;
             }
 
             spi_req_ok++;
             break;
-        case MEC_FRAME_ERR_CRC :
+        case MEC_FRAME_ERR_CRC:
             spi_set_armed(cmd, seq, MEC_STATUS_BAD_CRC, link_state_flags(), NULL, 0);
             break;
         default:
@@ -145,10 +152,9 @@ void EXTI15_10_IRQHandler(void)
     }
     /* otherwise: plain read, keep the armed frame */
 
-    if(resp_pending) {
-        spi_set_armed(pending_resp.cmd
-            , pending_resp.seq
-            , pending_resp.status, pending_resp.flags, pending_resp.payload, pending_resp.len);
+    if (resp_pending) {
+        spi_set_armed(pending_resp.cmd, pending_resp.seq, pending_resp.status, pending_resp.flags,
+                      pending_resp.payload, pending_resp.len);
         resp_pending = false;
         req_state = SPI_REQ_NONE;
     }
@@ -192,34 +198,38 @@ void spi_slave_init(void)
     NVIC_EnableIRQ(EXTI15_10_IRQn);
 }
 
-bool spi_slave_take_request(mec_frame_t* out) {
-        bool result = false;
-    KESTREL_CRITICAL {
-
-    if(req_state == SPI_REQ_READY) {
-                frame_copy(out, &req);
-                req_state = SPI_REQ_TAKEN;
-                result = true;
-
+bool spi_slave_take_request(mec_frame_t *out)
+{
+    bool result = false;
+    KESTREL_CRITICAL
+    {
+        if (req_state == SPI_REQ_READY) {
+            frame_copy(out, &req);
+            req_state = SPI_REQ_TAKEN;
+            result = true;
+        }
     }
-}
     return result;
 }
 
-void spi_slave_respond(const mec_frame_t* resp) {
-    if(!resp) return;
-    KESTREL_CRITICAL {
+void spi_slave_respond(const mec_frame_t *resp)
+{
+    if (!resp)
+        return;
+    KESTREL_CRITICAL
+    {
         frame_copy(&cache_req, &req);
         frame_copy(&cache_resp, resp);
         cache_valid = true;
-        if(GPIOB->IDR & (1U << 12)) { // check NSS
+        if (GPIOB->IDR & (1U << 12)) { // check NSS
 
-        spi_set_armed(resp->cmd, resp->seq, resp->status, resp->flags, resp->payload, resp->len);
-        req_state = SPI_REQ_NONE;
-    }  else {
-        frame_copy(&pending_resp, resp);
-        resp_pending = true;
-    }
+            spi_set_armed(resp->cmd, resp->seq, resp->status, resp->flags, resp->payload,
+                          resp->len);
+            req_state = SPI_REQ_NONE;
+        } else {
+            frame_copy(&pending_resp, resp);
+            resp_pending = true;
+        }
     }
 }
 
@@ -228,9 +238,11 @@ uint16_t spi_slave_last_rx_len(void)
     return last_rx_len;
 }
 
-uint32_t spi_slave_req_ok(void) {
+uint32_t spi_slave_req_ok(void)
+{
     return spi_req_ok;
 }
-uint32_t spi_slave_replay_hits(void) {
+uint32_t spi_slave_replay_hits(void)
+{
     return spi_replay_hits;
 }

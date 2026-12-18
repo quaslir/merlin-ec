@@ -7,37 +7,42 @@
 
 static volatile uint32_t events, event_mask;
 
-
-static void irq_update(void) {
-    if((events & event_mask) != 0) {
+static void irq_update(void)
+{
+    if ((events & event_mask) != 0) {
         gpio_put(BOARD_EC_IRQ_PORT, BOARD_EC_IRQ_PIN, 0);
     } else {
         gpio_put(BOARD_EC_IRQ_PORT, BOARD_EC_IRQ_PIN, 1);
     }
 }
 
-
-void events_set(uint32_t bits) {
+void events_set(uint32_t bits)
+{
     bits &= MEC_EVENT_ALL;
-    KESTREL_CRITICAL {
+    KESTREL_CRITICAL
+    {
         events |= bits;
         irq_update();
     }
 }
 
-void events_clear(uint32_t bits) {
+void events_clear(uint32_t bits)
+{
     bits &= MEC_EVENT_ALL;
-    KESTREL_CRITICAL {
+    KESTREL_CRITICAL
+    {
         events &= ~bits;
         irq_update();
     }
 }
 
-bool events_pending(void) {
+bool events_pending(void)
+{
     return (events & event_mask) != 0;
 }
 
-void events_init(void) {
+void events_init(void)
+{
     events = 0;
     event_mask = MEC_EVENT_MASK_BOOT;
 
@@ -46,6 +51,32 @@ void events_init(void) {
     gpio_put(BOARD_EC_IRQ_PORT, BOARD_EC_IRQ_PIN, 1);
     gpio_set_mode(BOARD_EC_IRQ_PORT, BOARD_EC_IRQ_PIN, GPIO_MODE_OUTPUT);
 
-
     events_set(MEC_EVENT_EC_BOOT);
+}
+
+void events_get(uint32_t *ev, uint32_t *mask)
+{
+    KESTREL_CRITICAL
+    {
+        *ev = events;
+        *mask = event_mask;
+    }
+}
+
+uint32_t events_set_mask(uint32_t mask)
+{
+    uint32_t stored;
+    KESTREL_CRITICAL
+    {
+        event_mask = mask | MEC_EVENT_UNMASKABLE;
+        irq_update();
+        stored = event_mask;
+    }
+    return stored;
+}
+
+void events_ack(uint32_t bits)
+{
+    bits &= MEC_EVENT_ACKABLE;
+    events_clear(bits);
 }

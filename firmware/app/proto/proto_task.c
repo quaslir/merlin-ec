@@ -89,7 +89,7 @@ void proto_task(void *arg)
             }
         }
 
-        if(spi_slave_take_request(&req)) {
+        if (spi_slave_take_request(&req)) {
             mec_dispatch(&req, &resp);
             spi_slave_respond(&resp);
         }
