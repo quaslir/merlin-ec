@@ -7,7 +7,10 @@ use serialport::SerialPort;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-use crate::commands::{CMD_GET_FEATURES, CMD_GET_VERSION, CMD_PING};
+use crate::commands::{
+    CMD_GET_FEATURES, CMD_GET_VERSION, CMD_HELLO, CMD_PING, HELLO_RESP_LEN, HELLO_RESP_OFF_BOOT_ID,
+    HELLO_RESP_OFF_PROTO_MAJOR, HELLO_RESP_OFF_PROTO_MINOR, PROTO_MAJOR, PROTO_MINOR,
+};
 use crate::frame::{Frame, SOF_REQ, VERSION};
 
 /// Host tool for the Merlin embedded controller.
@@ -33,11 +36,15 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Echo text through the EC (PING, 0x04)
-    Ping { text: String },
+    Ping {
+        text: String,
+    },
     /// Query EC capabilities (GET_FEATURES, 0x03)
     Features,
     /// Query protocol and firmware version (GET_VERSION, 0x01)
     Version,
+
+    Hello,
 }
 
 struct Link {
@@ -221,6 +228,32 @@ fn cmd_version(link: &mut Link) -> Result<()> {
     Ok(())
 }
 
+fn cmd_hello(link: &mut Link) -> Result<()> {
+    let (resp, rtt) = link.transact(CMD_HELLO, vec![PROTO_MAJOR, PROTO_MINOR, 0, 0])?;
+    if resp.payload.len() != HELLO_RESP_LEN {
+        bail!("HELLO: expected 8 bytes, got {}", resp.payload.len());
+    }
+    let proto_major = resp.payload[HELLO_RESP_OFF_PROTO_MAJOR];
+    let proto_minor = resp.payload[HELLO_RESP_OFF_PROTO_MINOR];
+
+    let boot_id = u32::from_le_bytes(
+        resp.payload[HELLO_RESP_OFF_BOOT_ID..HELLO_RESP_OFF_BOOT_ID + 4].try_into()?,
+    );
+
+    if proto_major != PROTO_MAJOR {
+        bail!(
+            "HELLO: protocol major mismatch: host {}, EC {}",
+            PROTO_MAJOR,
+            proto_major
+        );
+    }
+    println!(
+        "HELLO ok: proto={}.{} boot_id={:#010x} flags={:#04x} rtt={:?}",
+        proto_major, proto_minor, boot_id, resp.flags, rtt
+    );
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut link = Link {
@@ -231,6 +264,7 @@ fn main() -> Result<()> {
         Command::Ping { text } => cmd_ping(&mut link, &text)?,
         Command::Features => cmd_features(&mut link)?,
         Command::Version => cmd_version(&mut link)?,
+        Command::Hello => cmd_hello(&mut link)?,
     }
 
     Ok(())
