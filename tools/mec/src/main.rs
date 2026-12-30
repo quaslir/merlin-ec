@@ -2,16 +2,16 @@ mod cobs;
 mod commands;
 mod frame;
 use anyhow::{Context, Result, anyhow, bail};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use serialport::SerialPort;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
 use crate::commands::{
-    CMD_GET_FEATURES, CMD_GET_VERSION, CMD_GPIO_GET, CMD_GPIO_SET, CMD_HELLO, CMD_PING,
-    GPIO_GET_RESP_LEN, GPIO_GET_RESP_OFF_MASK, GPIO_GET_RESP_OFF_VALUES, HELLO_RESP_LEN,
-    HELLO_RESP_OFF_BOOT_ID, HELLO_RESP_OFF_PROTO_MAJOR, HELLO_RESP_OFF_PROTO_MINOR, PROTO_MAJOR,
-    PROTO_MINOR,
+    CMD_GET_FEATURES, CMD_GET_VERSION, CMD_GPIO_GET, CMD_GPIO_SET, CMD_GPIO_SET_CONFIG, CMD_HELLO,
+    CMD_PING, GPIO_CFG_BIAS_SHIFT, GPIO_CFG_OPEN_DRAIN, GPIO_CFG_OUTPUT, GPIO_GET_RESP_LEN,
+    GPIO_GET_RESP_OFF_MASK, GPIO_GET_RESP_OFF_VALUES, HELLO_RESP_LEN, HELLO_RESP_OFF_BOOT_ID,
+    HELLO_RESP_OFF_PROTO_MAJOR, HELLO_RESP_OFF_PROTO_MINOR, PROTO_MAJOR, PROTO_MINOR,
 };
 use crate::frame::{Frame, SOF_REQ, VERSION};
 
@@ -33,6 +33,19 @@ struct Cli {
 
     #[command(subcommand)]
     command: Command,
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum Direction {
+    In,
+    Out,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Pull {
+    None = 0,
+    Up = 1,
+    Down = 2,
 }
 
 #[derive(Subcommand)]
@@ -58,6 +71,20 @@ enum Command {
         #[arg(value_parser = clap::value_parser!(u8).range(0..32))]
         line: u8,
         #[arg(value_parser = clap::value_parser!(u8).range(0..2))]
+        value: u8,
+    },
+
+    /// Configure a GPIO line (GPIO_SET_CONFIG, 0x11)
+    GpioConfig {
+        #[arg(value_parser = clap::value_parser!(u8).range(0..32))]
+        line: u8,
+        direction: Direction,
+        #[arg(long, value_enum, default_value = "none")]
+        pull: Pull,
+        #[arg(long)]
+        open_drain: bool,
+        /// Initial level for an output
+        #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u8).range(0..2))]
         value: u8,
     },
 }
@@ -305,6 +332,28 @@ fn cmd_gpio_set(link: &mut Link, line: u8, value: u8) -> Result<()> {
     Ok(())
 }
 
+fn cmd_gpio_config(
+    link: &mut Link,
+    line: u8,
+    dir: Direction,
+    pull: Pull,
+    open_drain: bool,
+    value: u8,
+) -> Result<()> {
+    let mut config = (pull as u8) << GPIO_CFG_BIAS_SHIFT;
+    if dir == Direction::Out {
+        config |= GPIO_CFG_OUTPUT;
+    }
+    if open_drain {
+        config |= GPIO_CFG_OPEN_DRAIN;
+    }
+
+    let (_, rtt) = link.transact(CMD_GPIO_SET_CONFIG, vec![line, config, value])?;
+    println!("GPIO line {} config={:#04x} rtt={:?}", line, config, rtt);
+
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut link = Link {
@@ -318,6 +367,13 @@ fn main() -> Result<()> {
         Command::Hello => cmd_hello(&mut link)?,
         Command::GpioGet { line } => cmd_gpio_get(&mut link, line)?,
         Command::GpioSet { line, value } => cmd_gpio_set(&mut link, line, value)?,
+        Command::GpioConfig {
+            line,
+            direction,
+            pull,
+            open_drain,
+            value,
+        } => cmd_gpio_config(&mut link, line, direction, pull, open_drain, value)?,
     }
 
     Ok(())

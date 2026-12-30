@@ -20,3 +20,10 @@ pub const CMD_GPIO_SET: u8 = 0x13;
 pub const GPIO_GET_RESP_LEN: usize = 8;
 pub const GPIO_GET_RESP_OFF_VALUES: usize = 0;
 pub const GPIO_GET_RESP_OFF_MASK: usize = 4;
+
+pub const CMD_GPIO_SET_CONFIG: u8 = 0x11;
+
+/* GPIO_SET_CONFIG config byte, protocol.md §12.3 */
+pub const GPIO_CFG_OUTPUT: u8 = 1 << 0;
+pub const GPIO_CFG_OPEN_DRAIN: u8 = 1 << 1;
+pub const GPIO_CFG_BIAS_SHIFT: u8 = 2;

@@ -25,3 +25,12 @@ uint32_t values = mec_get_u32_le(req->payload + GPIO_SET_REQ_OFF_VALUES);
 return gpio_lines_write(mask, values);
 
 }
+
+uint8_t cmd_gpio_set_config(const mec_frame_t *req, mec_frame_t *resp) {
+    (void) resp;
+    uint8_t config = req->payload[GPIO_SET_CONFIG_REQ_OFF_CONFIG];
+    uint8_t line = req->payload[GPIO_SET_CONFIG_REQ_OFF_LINE];
+    uint8_t value = req->payload[GPIO_SET_CONFIG_REQ_OFF_VALUE];
+
+    return gpio_lines_configure(line, config, value);
+}

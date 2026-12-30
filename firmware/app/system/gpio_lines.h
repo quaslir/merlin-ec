@@ -29,4 +29,5 @@ uint8_t gpio_lines_count(void);
 uint32_t gpio_lines_read(uint32_t mask);
 uint32_t gpio_lines_valid_mask(void);
 uint8_t gpio_lines_write(uint32_t mask, uint32_t value);
+uint8_t gpio_lines_configure(uint8_t line, uint8_t config, uint8_t value);
 #endif

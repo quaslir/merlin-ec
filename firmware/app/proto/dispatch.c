@@ -32,7 +32,11 @@ static const mec_cmd_entry_t cmd_table[] = {
     { .cmd = MEC_CMD_GPIO_SET,
       .min_len = GPIO_SET_REQ_LEN,
       .max_len = GPIO_SET_REQ_LEN,
-      .handler = cmd_gpio_set }
+      .handler = cmd_gpio_set },
+    { .cmd = MEC_CMD_GPIO_SET_CONFIG,
+      .min_len = GPIO_SET_CONFIG_REQ_LEN,
+      .max_len = GPIO_SET_CONFIG_REQ_LEN,
+      .handler = cmd_gpio_set_config }
 };
 
 #define CMD_COUNT (sizeof(cmd_table) / sizeof(cmd_table[0]))

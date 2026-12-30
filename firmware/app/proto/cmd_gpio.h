@@ -15,8 +15,13 @@
 #define GPIO_SET_REQ_OFF_MASK    0U
 #define GPIO_SET_REQ_OFF_VALUES  4U
 
+/* GPIO_SET_CONFIG, response is empty */
+#define GPIO_SET_CONFIG_REQ_LEN        3U
+#define GPIO_SET_CONFIG_REQ_OFF_LINE   0U
+#define GPIO_SET_CONFIG_REQ_OFF_CONFIG 1U
+#define GPIO_SET_CONFIG_REQ_OFF_VALUE  2U
 
 uint8_t cmd_gpio_get(const mec_frame_t *req, mec_frame_t *resp);
 uint8_t cmd_gpio_set(const mec_frame_t *req, mec_frame_t *resp);
-
+uint8_t cmd_gpio_set_config(const mec_frame_t *req, mec_frame_t *resp);
 #endif
