@@ -67,11 +67,13 @@ set(MERLIN_APP_SOURCES
     ${MERLIN_APP_DIR}/system/boot_id.c
     ${MERLIN_APP_DIR}/system/link_state.c
     ${MERLIN_APP_DIR}/system/events.c
+     ${MERLIN_APP_DIR}/system/gpio_lines.c
     # proto
     ${MERLIN_APP_DIR}/proto/proto_task.c
     ${MERLIN_APP_DIR}/proto/dispatch.c
     ${MERLIN_APP_DIR}/proto/cmd_core.c
     ${MERLIN_APP_DIR}/proto/cmd_irq.c
+    ${MERLIN_APP_DIR}/proto/cmd_gpio.c
     # Protocol core: same sources as the host tests (firmware/tests).
     ${MERLIN_PROTO_DIR}/src/crc32.c
     ${MERLIN_PROTO_DIR}/src/frame.c

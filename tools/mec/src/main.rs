@@ -2,14 +2,17 @@ mod cobs;
 mod commands;
 mod frame;
 use anyhow::{Context, Result, anyhow, bail};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use serialport::SerialPort;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
 use crate::commands::{
-    CMD_GET_FEATURES, CMD_GET_VERSION, CMD_HELLO, CMD_PING, HELLO_RESP_LEN, HELLO_RESP_OFF_BOOT_ID,
-    HELLO_RESP_OFF_PROTO_MAJOR, HELLO_RESP_OFF_PROTO_MINOR, PROTO_MAJOR, PROTO_MINOR,
+    CMD_GET_FEATURES, CMD_GET_VERSION, CMD_GPIO_GET, CMD_GPIO_GET_INFO, CMD_GPIO_SET,
+    CMD_GPIO_SET_CONFIG, CMD_HELLO, CMD_PING, GPIO_CFG_BIAS_SHIFT, GPIO_CFG_OPEN_DRAIN,
+    GPIO_CFG_OUTPUT, GPIO_GET_INFO_RESP_LEN, GPIO_GET_RESP_LEN, GPIO_GET_RESP_OFF_MASK,
+    GPIO_GET_RESP_OFF_VALUES, HELLO_RESP_LEN, HELLO_RESP_OFF_BOOT_ID, HELLO_RESP_OFF_PROTO_MAJOR,
+    HELLO_RESP_OFF_PROTO_MINOR, PROTO_MAJOR, PROTO_MINOR,
 };
 use crate::frame::{Frame, SOF_REQ, VERSION};
 
@@ -33,6 +36,19 @@ struct Cli {
     command: Command,
 }
 
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum Direction {
+    In,
+    Out,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Pull {
+    None = 0,
+    Up = 1,
+    Down = 2,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Echo text through the EC (PING, 0x04)
@@ -45,6 +61,39 @@ enum Command {
     Version,
 
     Hello,
+
+    /// Read a GPIO line (GPIO_GET, 0x12)
+    GpioGet {
+        #[arg(value_parser = clap::value_parser!(u8).range(0..32))]
+        line: u8,
+    },
+    /// Drive a GPIO line (GPIO_SET, 0x13)
+    GpioSet {
+        #[arg(value_parser = clap::value_parser!(u8).range(0..32))]
+        line: u8,
+        #[arg(value_parser = clap::value_parser!(u8).range(0..2))]
+        value: u8,
+    },
+
+    /// Configure a GPIO line (GPIO_SET_CONFIG, 0x11)
+    GpioConfig {
+        #[arg(value_parser = clap::value_parser!(u8).range(0..32))]
+        line: u8,
+        direction: Direction,
+        #[arg(long, value_enum, default_value = "none")]
+        pull: Pull,
+        #[arg(long)]
+        open_drain: bool,
+        /// Initial level for an output
+        #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u8).range(0..2))]
+        value: u8,
+    },
+
+    /// Show a GPIO line (GPIO_GET_INFO, 0x10)
+    GpioInfo {
+        #[arg(value_parser = clap::value_parser!(u8).range(0..32))]
+        line: u8,
+    },
 }
 
 struct Link {
@@ -121,6 +170,8 @@ fn open(cli: &Cli) -> Result<Box<dyn serialport::SerialPort>> {
         .timeout(Duration::from_millis(cli.timeout_ms))
         .open()
         .with_context(|| format!("cannot open {}", cli.port))?;
+    std::thread::sleep(Duration::from_millis(50));
+    port.clear(serialport::ClearBuffer::Input)?;
     port.write_all(&[0])?;
     Ok(port)
 }
@@ -253,6 +304,82 @@ fn cmd_hello(link: &mut Link) -> Result<()> {
     );
     Ok(())
 }
+fn cmd_gpio_get(link: &mut Link, line: u8) -> Result<()> {
+    let mask = 1u32 << line;
+    let (resp, rtt) = link.transact(CMD_GPIO_GET, mask.to_le_bytes().to_vec())?;
+
+    if resp.payload.len() != GPIO_GET_RESP_LEN {
+        bail!("GPIO_GET: expected 8 bytes, got {}", resp.payload.len());
+    }
+
+    let values = u32::from_le_bytes(
+        resp.payload[GPIO_GET_RESP_OFF_VALUES..GPIO_GET_RESP_OFF_VALUES + 4].try_into()?,
+    );
+
+    let valid = u32::from_le_bytes(
+        resp.payload[GPIO_GET_RESP_OFF_MASK..GPIO_GET_RESP_OFF_MASK + 4].try_into()?,
+    );
+
+    if valid & mask == 0 {
+        bail!("GPIO_GET: line {} does not exist on the EC", line);
+    }
+
+    let level = (values >> line) & 1;
+    println!("GPIO line {} = {} rtt={:?}", line, level, rtt);
+    Ok(())
+}
+
+fn cmd_gpio_set(link: &mut Link, line: u8, value: u8) -> Result<()> {
+    let mask = 1u32 << line;
+    let values = u32::from(value) << line;
+    let mut payload = mask.to_le_bytes().to_vec();
+    payload.extend_from_slice(&values.to_le_bytes());
+    let (_, rtt) = link.transact(CMD_GPIO_SET, payload)?;
+    println!("GPIO line {} set to {} rtt={:?}", line, value, rtt);
+    Ok(())
+}
+
+fn cmd_gpio_config(
+    link: &mut Link,
+    line: u8,
+    dir: Direction,
+    pull: Pull,
+    open_drain: bool,
+    value: u8,
+) -> Result<()> {
+    let mut config = (pull as u8) << GPIO_CFG_BIAS_SHIFT;
+    if dir == Direction::Out {
+        config |= GPIO_CFG_OUTPUT;
+    }
+    if open_drain {
+        config |= GPIO_CFG_OPEN_DRAIN;
+    }
+
+    let (_, rtt) = link.transact(CMD_GPIO_SET_CONFIG, vec![line, config, value])?;
+    println!("GPIO line {} config={:#04x} rtt={:?}", line, config, rtt);
+
+    Ok(())
+}
+fn cmd_gpio_info(link: &mut Link, line: u8) -> Result<()> {
+    let (resp, _) = link.transact(CMD_GPIO_GET_INFO, vec![line])?;
+    let p = resp.payload;
+
+    if p.len() != GPIO_GET_INFO_RESP_LEN {
+        bail!("GPIO_GET_INFO: expected 20 bytes, got {}", p.len());
+    }
+    let name = String::from_utf8_lossy(&p[4..20]);
+
+    println!(
+        "line {}: {:<6} caps={:#04x} config={:#04x} irq={}",
+        p[0],
+        name.trim_end_matches('\0'),
+        p[1],
+        p[2],
+        p[3]
+    );
+
+    Ok(())
+}
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -265,6 +392,16 @@ fn main() -> Result<()> {
         Command::Features => cmd_features(&mut link)?,
         Command::Version => cmd_version(&mut link)?,
         Command::Hello => cmd_hello(&mut link)?,
+        Command::GpioGet { line } => cmd_gpio_get(&mut link, line)?,
+        Command::GpioSet { line, value } => cmd_gpio_set(&mut link, line, value)?,
+        Command::GpioConfig {
+            line,
+            direction,
+            pull,
+            open_drain,
+            value,
+        } => cmd_gpio_config(&mut link, line, direction, pull, open_drain, value)?,
+        Command::GpioInfo { line } => cmd_gpio_info(&mut link, line)?,
     }
 
     Ok(())

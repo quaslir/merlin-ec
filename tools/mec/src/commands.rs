@@ -12,3 +12,21 @@ pub const HELLO_RESP_LEN: usize = 8;
 pub const HELLO_RESP_OFF_PROTO_MAJOR: usize = 0;
 pub const HELLO_RESP_OFF_PROTO_MINOR: usize = 1;
 pub const HELLO_RESP_OFF_BOOT_ID: usize = 4; /* u32 LE, bytes 4..8 */
+
+pub const CMD_GPIO_GET: u8 = 0x12;
+pub const CMD_GPIO_SET: u8 = 0x13;
+
+/* GPIO_GET response (8 B): u32 values, u32 mask */
+pub const GPIO_GET_RESP_LEN: usize = 8;
+pub const GPIO_GET_RESP_OFF_VALUES: usize = 0;
+pub const GPIO_GET_RESP_OFF_MASK: usize = 4;
+
+pub const CMD_GPIO_SET_CONFIG: u8 = 0x11;
+
+/* GPIO_SET_CONFIG config byte, protocol.md §12.3 */
+pub const GPIO_CFG_OUTPUT: u8 = 1 << 0;
+pub const GPIO_CFG_OPEN_DRAIN: u8 = 1 << 1;
+pub const GPIO_CFG_BIAS_SHIFT: u8 = 2;
+
+pub const CMD_GPIO_GET_INFO: u8 = 0x10;
+pub const GPIO_GET_INFO_RESP_LEN: usize = 20;

@@ -3,6 +3,7 @@
 #include "cmd_core.h"
 #include "merlin/frame.h"
 #include "merlin/status.h"
+#include "proto/cmd_gpio.h"
 #include "proto/cmd_irq.h"
 #include "system/link_state.h"
 #include <stdint.h>
@@ -15,9 +16,31 @@ static const mec_cmd_entry_t cmd_table[] = {
       .min_len = HELLO_REQ_LEN,
       .max_len = HELLO_REQ_LEN,
       .handler = cmd_hello },
-    {.cmd = MEC_CMD_IRQ_STATUS, .min_len = 0, .max_len = 0, .handler = cmd_irq_status},
-    {.cmd = MEC_CMD_IRQ_ACK, .min_len = IRQ_ACK_REQ_LEN, .max_len = IRQ_ACK_REQ_LEN, .handler = cmd_irq_ack},
-    {.cmd = MEC_CMD_IRQ_SET_MASK, .min_len = IRQ_SET_MASK_REQ_LEN, .max_len = IRQ_SET_MASK_REQ_LEN, .handler = cmd_irq_set_mask}
+    { .cmd = MEC_CMD_IRQ_STATUS, .min_len = 0, .max_len = 0, .handler = cmd_irq_status },
+    { .cmd = MEC_CMD_IRQ_ACK,
+      .min_len = IRQ_ACK_REQ_LEN,
+      .max_len = IRQ_ACK_REQ_LEN,
+      .handler = cmd_irq_ack },
+    { .cmd = MEC_CMD_IRQ_SET_MASK,
+      .min_len = IRQ_SET_MASK_REQ_LEN,
+      .max_len = IRQ_SET_MASK_REQ_LEN,
+      .handler = cmd_irq_set_mask },
+    { .cmd = MEC_CMD_GPIO_GET,
+      .min_len = GPIO_GET_REQ_LEN,
+      .max_len = GPIO_GET_REQ_LEN,
+      .handler = cmd_gpio_get },
+    { .cmd = MEC_CMD_GPIO_SET,
+      .min_len = GPIO_SET_REQ_LEN,
+      .max_len = GPIO_SET_REQ_LEN,
+      .handler = cmd_gpio_set },
+    { .cmd = MEC_CMD_GPIO_SET_CONFIG,
+      .min_len = GPIO_SET_CONFIG_REQ_LEN,
+      .max_len = GPIO_SET_CONFIG_REQ_LEN,
+      .handler = cmd_gpio_set_config },
+    { .cmd = MEC_CMD_GPIO_GET_INFO,
+      .min_len = GPIO_GET_INFO_REQ_LEN,
+      .max_len = GPIO_GET_INFO_REQ_LEN,
+      .handler = cmd_gpio_get_info }
 };
 
 #define CMD_COUNT (sizeof(cmd_table) / sizeof(cmd_table[0]))

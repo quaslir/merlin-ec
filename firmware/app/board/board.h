@@ -23,6 +23,17 @@
 #define BOARD_BTN_PORT     GPIOC /* B1 USER, active low            */
 #define BOARD_BTN_PIN      13U
 
+/* ---- Expansion GPIO lines (protocol.md §12.3) -------------------------- */
+/* Pin numbers are unique across ports, so each line can own its EXTI. */
+#define BOARD_EXP0_PORT    GPIOA /* Arduino D2                     */
+#define BOARD_EXP0_PIN     10U
+#define BOARD_EXP1_PORT    GPIOB /* Arduino D4                     */
+#define BOARD_EXP1_PIN     5U
+#define BOARD_EXP2_PORT    GPIOA /* Arduino D8                     */
+#define BOARD_EXP2_PIN     9U
+#define BOARD_EXP3_PORT    GPIOC /* Arduino D9                     */
+#define BOARD_EXP3_PIN     7U
+
 /* ---- SPI2: slave link to Raspberry Pi 5 (SPI0) ------------------------- */
 #define BOARD_SPI          SPI2
 #define BOARD_SPI_PORT     GPIOB
@@ -32,9 +43,10 @@
 #define BOARD_SPI_MOSI_PIN 15U /* <- Pi MOSI, GPIO10             */
 #define BOARD_SPI_AF       5U  /* AF5 = SPI2 on PB12..PB15       */
 
-/* ---- Lines to the Pi (TBD: pick free pins, see architecture.md) -------- */
-#define BOARD_IRQ_PORT     GPIOx_TBD /* -> Pi GPIO, event pending      */
-#define BOARD_IRQ_PIN      0U        /* TBD                            */
+/* ---- Lines to the Pi --------------------------------------------------- */
+/* IRQ (protocol.md §10): active low, push-pull. Pi side: GPIO25 (pin 22). */
+#define BOARD_EC_IRQ_PORT  GPIOA
+#define BOARD_EC_IRQ_PIN   8U
 
 #define BOARD_PIPWR_PORT   GPIOx_TBD /* -> Pi 5 J2 power button, OD    */
 #define BOARD_PIPWR_PIN    0U        /* TBD                            */
@@ -57,9 +69,5 @@
 #define BOARD_UART_RX_PIN  3U
 #define BOARD_UART_AF      7U /* AF7 = USART2                   */
 #define BOARD_UART_BAUD    115200U
-
-/* IRQ line to the Pi (protocol.md §10): active low, push-pull. Pi side: GPIO25 (pin 22). */
-#define BOARD_EC_IRQ_PORT  GPIOA
-#define BOARD_EC_IRQ_PIN   8U
 
 #endif /* MERLIN_EC_BOARD_H */
