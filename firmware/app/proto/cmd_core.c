@@ -6,6 +6,7 @@
 #include "merlin/frame.h"
 #include "merlin/status.h"
 #include "merlin/version.h"
+#include "system/gpio_lines.h"
 #include "system/link_state.h"
 #include "system/reset_cause.h"
 #include <stddef.h>
@@ -22,10 +23,10 @@ uint8_t cmd_ping(const mec_frame_t *req, mec_frame_t *resp)
 uint8_t cmd_get_features(const mec_frame_t *req, mec_frame_t *resp)
 {
     (void)req;
-    mec_put_u64_le(resp->payload + FEAT_OFF_FEATURES, FEAT_OFF_FEATURES);
+    mec_put_u64_le(resp->payload + FEAT_OFF_FEATURES, MEC_FEAT_IRQ_LINE);
     mec_put_u16_le(resp->payload + FEAT_OFF_FRAME_MAX, MEC_FRAME_MAX_LEN);
     mec_put_u16_le(resp->payload + FEAT_OFF_PAYLOAD_MAX, MEC_FRAME_MAX_PAYLOAD);
-    resp->payload[FEAT_OFF_GPIO_LINES] = 0;
+    resp->payload[FEAT_OFF_GPIO_LINES] = gpio_lines_count();
     resp->payload[FEAT_OFF_ADC_CHANNELS] = 0;
     resp->payload[FEAT_OFF_DAC_CHANNELS] = 0;
     resp->payload[FEAT_OFF_RESERVED] = 0; // reserved

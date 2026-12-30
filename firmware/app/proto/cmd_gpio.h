@@ -1,0 +1,22 @@
+#ifndef CMD_GPIO_MERLIN_H
+#define CMD_CORE_MERLIN_H
+#include <stdint.h>
+#include "merlin/frame.h"
+
+/* GPIO_GET, protocol.md §12.3 */
+#define GPIO_GET_REQ_LEN         4U
+#define GPIO_GET_REQ_OFF_MASK    0U
+#define GPIO_GET_RESP_LEN        8U
+#define GPIO_GET_RESP_OFF_VALUES 0U
+#define GPIO_GET_RESP_OFF_MASK   4U
+
+/* GPIO_SET, response is empty */
+#define GPIO_SET_REQ_LEN         8U
+#define GPIO_SET_REQ_OFF_MASK    0U
+#define GPIO_SET_REQ_OFF_VALUES  4U
+
+
+uint8_t cmd_gpio_get(const mec_frame_t *req, mec_frame_t *resp);
+uint8_t cmd_gpio_set(const mec_frame_t *req, mec_frame_t *resp);
+
+#endif

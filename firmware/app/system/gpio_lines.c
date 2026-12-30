@@ -3,10 +3,7 @@
 #include "gpio.h"
 #include <stdint.h>
 #include "merlin/status.h"
-#include "stm32f3xx.h"
 #include <stdbool.h>
-#include <stm32f303xe.h>
-
 
 typedef struct {
     GPIO_TypeDef* port;

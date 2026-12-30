@@ -18,17 +18,7 @@
 #include <stddef.h>
 #include <stddef.h>
 #include <stdint.h>
-static void blink_task(void *arg)
-{
-    (void)arg;
-    uint32_t last = kestrel_get_ticks();
-    bool on = false;
-    for (;;) {
-        (void)kestrel_delay_until(&last, 500);
-        on = !on;
-        gpio_put(BOARD_LED_PORT, BOARD_LED_PIN, on);
-    }
-}
+
 
 static void ErrorHandler(void)
 {
@@ -53,8 +43,6 @@ int main(void)
 #endif
 
     gpio_lines_init();
-
-    kestrel_new_task(blink_task, NULL, 1);
     kestrel_new_task(proto_task, NULL, 2);
 #ifdef MERLIN_SPI_SELFTEST
     kestrel_new_task(spi_master_test_task, NULL, 3);

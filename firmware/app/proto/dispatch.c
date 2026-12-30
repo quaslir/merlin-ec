@@ -3,6 +3,7 @@
 #include "cmd_core.h"
 #include "merlin/frame.h"
 #include "merlin/status.h"
+#include "proto/cmd_gpio.h"
 #include "proto/cmd_irq.h"
 #include "system/link_state.h"
 #include <stdint.h>
@@ -23,7 +24,15 @@ static const mec_cmd_entry_t cmd_table[] = {
     { .cmd = MEC_CMD_IRQ_SET_MASK,
       .min_len = IRQ_SET_MASK_REQ_LEN,
       .max_len = IRQ_SET_MASK_REQ_LEN,
-      .handler = cmd_irq_set_mask }
+      .handler = cmd_irq_set_mask },
+    { .cmd = MEC_CMD_GPIO_GET,
+      .min_len = GPIO_GET_REQ_LEN,
+      .max_len = GPIO_GET_REQ_LEN,
+      .handler = cmd_gpio_get },
+    { .cmd = MEC_CMD_GPIO_SET,
+      .min_len = GPIO_SET_REQ_LEN,
+      .max_len = GPIO_SET_REQ_LEN,
+      .handler = cmd_gpio_set }
 };
 
 #define CMD_COUNT (sizeof(cmd_table) / sizeof(cmd_table[0]))
