@@ -7,8 +7,6 @@ pub const CMD_HELLO: u8 = 0x02;
 pub const PROTO_MAJOR: u8 = 1;
 pub const PROTO_MINOR: u8 = 0;
 
-/* HELLO request (4 B): host_major, host_minor, u16 host_flags (reserved, 0) */
-pub const HELLO_REQ_LEN: usize = 4;
 
 /* HELLO response (8 B), protocol.md §8 / cmd_hello */
 pub const HELLO_RESP_LEN: usize = 8;
