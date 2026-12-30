@@ -43,9 +43,9 @@
 #define HELLO_RESP_OFF_BOOT_ID     4U /* u32 */
 
 /* GET_FEATURES feature bits, protocol.md §12.2 */
-#define MEC_FEAT_GPIO     (1ULL << 0) /* commands 0x10-0x13 */
-#define MEC_FEAT_GPIO_IRQ (1ULL << 1) /* commands 0x14-0x15 */
-#define MEC_FEAT_IRQ_LINE (1ULL << 2) /* IRQ line wired and driven */
+#define MEC_FEAT_GPIO              (1ULL << 0) /* commands 0x10-0x13 */
+#define MEC_FEAT_GPIO_IRQ          (1ULL << 1) /* commands 0x14-0x15 */
+#define MEC_FEAT_IRQ_LINE          (1ULL << 2) /* IRQ line wired and driven */
 
 uint8_t cmd_ping(const mec_frame_t *req, mec_frame_t *resp);
 uint8_t cmd_get_features(const mec_frame_t *req, mec_frame_t *resp);

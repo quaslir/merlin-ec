@@ -23,7 +23,7 @@ uint8_t cmd_ping(const mec_frame_t *req, mec_frame_t *resp)
 uint8_t cmd_get_features(const mec_frame_t *req, mec_frame_t *resp)
 {
     (void)req;
-    mec_put_u64_le(resp->payload + FEAT_OFF_FEATURES, MEC_FEAT_IRQ_LINE);
+    mec_put_u64_le(resp->payload + FEAT_OFF_FEATURES, MEC_FEAT_GPIO | MEC_FEAT_IRQ_LINE);
     mec_put_u16_le(resp->payload + FEAT_OFF_FRAME_MAX, MEC_FRAME_MAX_LEN);
     mec_put_u16_le(resp->payload + FEAT_OFF_PAYLOAD_MAX, MEC_FRAME_MAX_PAYLOAD);
     resp->payload[FEAT_OFF_GPIO_LINES] = gpio_lines_count();

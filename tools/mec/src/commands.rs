@@ -27,3 +27,6 @@ pub const CMD_GPIO_SET_CONFIG: u8 = 0x11;
 pub const GPIO_CFG_OUTPUT: u8 = 1 << 0;
 pub const GPIO_CFG_OPEN_DRAIN: u8 = 1 << 1;
 pub const GPIO_CFG_BIAS_SHIFT: u8 = 2;
+
+pub const CMD_GPIO_GET_INFO: u8 = 0x10;
+pub const GPIO_GET_INFO_RESP_LEN: usize = 20;

@@ -8,10 +8,11 @@ use std::io::Write;
 use std::time::{Duration, Instant};
 
 use crate::commands::{
-    CMD_GET_FEATURES, CMD_GET_VERSION, CMD_GPIO_GET, CMD_GPIO_SET, CMD_GPIO_SET_CONFIG, CMD_HELLO,
-    CMD_PING, GPIO_CFG_BIAS_SHIFT, GPIO_CFG_OPEN_DRAIN, GPIO_CFG_OUTPUT, GPIO_GET_RESP_LEN,
-    GPIO_GET_RESP_OFF_MASK, GPIO_GET_RESP_OFF_VALUES, HELLO_RESP_LEN, HELLO_RESP_OFF_BOOT_ID,
-    HELLO_RESP_OFF_PROTO_MAJOR, HELLO_RESP_OFF_PROTO_MINOR, PROTO_MAJOR, PROTO_MINOR,
+    CMD_GET_FEATURES, CMD_GET_VERSION, CMD_GPIO_GET, CMD_GPIO_GET_INFO, CMD_GPIO_SET,
+    CMD_GPIO_SET_CONFIG, CMD_HELLO, CMD_PING, GPIO_CFG_BIAS_SHIFT, GPIO_CFG_OPEN_DRAIN,
+    GPIO_CFG_OUTPUT, GPIO_GET_INFO_RESP_LEN, GPIO_GET_RESP_LEN, GPIO_GET_RESP_OFF_MASK,
+    GPIO_GET_RESP_OFF_VALUES, HELLO_RESP_LEN, HELLO_RESP_OFF_BOOT_ID, HELLO_RESP_OFF_PROTO_MAJOR,
+    HELLO_RESP_OFF_PROTO_MINOR, PROTO_MAJOR, PROTO_MINOR,
 };
 use crate::frame::{Frame, SOF_REQ, VERSION};
 
@@ -86,6 +87,12 @@ enum Command {
         /// Initial level for an output
         #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u8).range(0..2))]
         value: u8,
+    },
+
+    /// Show a GPIO line (GPIO_GET_INFO, 0x10)
+    GpioInfo {
+        #[arg(value_parser = clap::value_parser!(u8).range(0..32))]
+        line: u8,
     },
 }
 
@@ -353,6 +360,26 @@ fn cmd_gpio_config(
 
     Ok(())
 }
+fn cmd_gpio_info(link: &mut Link, line: u8) -> Result<()> {
+    let (resp, _) = link.transact(CMD_GPIO_GET_INFO, vec![line])?;
+    let p = resp.payload;
+
+    if p.len() != GPIO_GET_INFO_RESP_LEN {
+        bail!("GPIO_GET_INFO: expected 20 bytes, got {}", p.len());
+    }
+    let name = String::from_utf8_lossy(&p[4..20]);
+
+    println!(
+        "line {}: {:<6} caps={:#04x} config={:#04x} irq={}",
+        p[0],
+        name.trim_end_matches('\0'),
+        p[1],
+        p[2],
+        p[3]
+    );
+
+    Ok(())
+}
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -374,6 +401,7 @@ fn main() -> Result<()> {
             open_drain,
             value,
         } => cmd_gpio_config(&mut link, line, direction, pull, open_drain, value)?,
+        Command::GpioInfo { line } => cmd_gpio_info(&mut link, line)?,
     }
 
     Ok(())
