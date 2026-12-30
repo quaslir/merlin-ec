@@ -3,6 +3,7 @@
 #include "kestrel/task.h"
 #include "merlin/events.h"
 #include "proto/proto_task.h"
+#include "system/gpio_lines.h"
 #ifdef MERLIN_SPI_SELFTEST
 #include "selftest/spi_master_test.h"
 #endif
@@ -50,8 +51,8 @@ int main(void)
 #ifdef MERLIN_SPI_SELFTEST
     spi_master_test_init();
 #endif
-    gpio_enable_port(BOARD_LED_PORT);
-    gpio_set_mode(BOARD_LED_PORT, BOARD_LED_PIN, GPIO_MODE_OUTPUT);
+
+    gpio_lines_init();
 
     kestrel_new_task(blink_task, NULL, 1);
     kestrel_new_task(proto_task, NULL, 2);
