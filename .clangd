@@ -20,3 +20,39 @@ If:
   PathMatch: firmware/(protocol|tests)/.*
 CompileFlags:
   CompilationDatabase: build/tests
+---
+# Linux kernel driver. It is built by kbuild, not CMake, so it has no
+# compile_commands.json; these are the kbuild flags that matter for parsing.
+# Uses the host's x86 kernel headers (Arch: linux-headers, which provides
+# /usr/src/linux). Editor support only: the real build targets the Pi's kernel.
+If:
+  PathMatch: linux/driver/.*
+CompileFlags:
+  CompilationDatabase: None
+  Add:
+    - -xc
+    - -std=gnu11
+    - -nostdinc
+    - -I/usr/src/linux/arch/x86/include
+    - -I/usr/src/linux/arch/x86/include/generated
+    - -I/usr/src/linux/include
+    - -I/usr/src/linux/arch/x86/include/uapi
+    - -I/usr/src/linux/arch/x86/include/generated/uapi
+    - -I/usr/src/linux/include/uapi
+    - -I/usr/src/linux/include/generated/uapi
+    - -include/usr/src/linux/include/linux/compiler-version.h
+    - -include/usr/src/linux/include/linux/kconfig.h
+    - -include/usr/src/linux/include/linux/compiler_types.h
+    - -D__KERNEL__
+    - -DMODULE
+    - -DKBUILD_BASENAME="merlin_ec"
+    - -DKBUILD_MODNAME="merlin_ec"
+    - -DKBUILD_MODFILE="merlin_ec"
+    - -D__KBUILD_MODNAME=kmod_merlin_ec
+    - -fshort-wchar
+    - -fno-strict-aliasing
+    - -fms-extensions
+    - -mcmodel=kernel
+    - -mno-sse
+    - -Wno-gnu
+    - -Wno-microsoft-anon-tag
