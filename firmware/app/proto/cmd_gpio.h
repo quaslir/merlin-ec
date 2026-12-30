@@ -1,5 +1,5 @@
 #ifndef CMD_GPIO_MERLIN_H
-#define CMD_CORE_MERLIN_H
+#define CMD_GPIO_MERLIN_H
 #include <stdint.h>
 #include "merlin/frame.h"
 
