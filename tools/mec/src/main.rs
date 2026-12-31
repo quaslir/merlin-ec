@@ -268,8 +268,8 @@ fn cmd_stats(link: &mut Link) -> Result<()> {
         );
     }
 
-    for (name, chunk) in STATS_NAMES.iter().zip(resp.payload.chunks_exact(4)) {
-        let value = u32::from_le_bytes(chunk.try_into()?);
+    for (name, chunk) in STATS_NAMES.iter().zip(resp.payload.as_chunks::<4>().0) {
+        let value = u32::from_le_bytes(*chunk);
         println!("{:<16} = {}", name, value);
     }
     println!("{:<16} = {:?}", "rtt", rtt);
