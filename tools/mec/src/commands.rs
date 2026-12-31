@@ -30,3 +30,18 @@ pub const GPIO_CFG_BIAS_SHIFT: u8 = 2;
 
 pub const CMD_GPIO_GET_INFO: u8 = 0x10;
 pub const GPIO_GET_INFO_RESP_LEN: usize = 20;
+
+pub const CMD_GET_STATS: u8 = 0x05;
+
+/* GET_STATS response: u32 LE counters, in this order (protocol.md §12.2) */
+pub const STATS_NAMES: [&str; 9] = [
+    "rx_frames",
+    "rx_bad_crc",
+    "rx_bad_frame",
+    "rx_dropped_busy",
+    "cache_replays",
+    "tx_rearm_late",
+    "uart_rx_overrun",
+    "adc_overruns",
+    "errors",
+];

@@ -8,11 +8,11 @@ use std::io::Write;
 use std::time::{Duration, Instant};
 
 use crate::commands::{
-    CMD_GET_FEATURES, CMD_GET_VERSION, CMD_GPIO_GET, CMD_GPIO_GET_INFO, CMD_GPIO_SET,
-    CMD_GPIO_SET_CONFIG, CMD_HELLO, CMD_PING, GPIO_CFG_BIAS_SHIFT, GPIO_CFG_OPEN_DRAIN,
-    GPIO_CFG_OUTPUT, GPIO_GET_INFO_RESP_LEN, GPIO_GET_RESP_LEN, GPIO_GET_RESP_OFF_MASK,
-    GPIO_GET_RESP_OFF_VALUES, HELLO_RESP_LEN, HELLO_RESP_OFF_BOOT_ID, HELLO_RESP_OFF_PROTO_MAJOR,
-    HELLO_RESP_OFF_PROTO_MINOR, PROTO_MAJOR, PROTO_MINOR,
+    CMD_GET_FEATURES, CMD_GET_STATS, CMD_GET_VERSION, CMD_GPIO_GET, CMD_GPIO_GET_INFO,
+    CMD_GPIO_SET, CMD_GPIO_SET_CONFIG, CMD_HELLO, CMD_PING, GPIO_CFG_BIAS_SHIFT,
+    GPIO_CFG_OPEN_DRAIN, GPIO_CFG_OUTPUT, GPIO_GET_INFO_RESP_LEN, GPIO_GET_RESP_LEN,
+    GPIO_GET_RESP_OFF_MASK, GPIO_GET_RESP_OFF_VALUES, HELLO_RESP_LEN, HELLO_RESP_OFF_BOOT_ID,
+    HELLO_RESP_OFF_PROTO_MAJOR, HELLO_RESP_OFF_PROTO_MINOR, PROTO_MAJOR, PROTO_MINOR, STATS_NAMES,
 };
 use crate::frame::{Frame, SOF_REQ, VERSION};
 
@@ -57,6 +57,8 @@ enum Command {
     },
     /// Query EC capabilities (GET_FEATURES, 0x03)
     Features,
+    /// Show EC counters since boot (GET_STATS, 0x05)
+    Stats,
     /// Query protocol and firmware version (GET_VERSION, 0x01)
     Version,
 
@@ -238,6 +240,28 @@ fn cmd_features(link: &mut Link) -> Result<()> {
     Ok(())
 }
 
+fn cmd_stats(link: &mut Link) -> Result<()> {
+    let (resp, rtt) = link.transact(CMD_GET_STATS, Vec::new())?;
+
+    // New counters may be appended later, so a longer response is fine.
+    let expected = STATS_NAMES.len() * 4;
+    if resp.payload.len() < expected {
+        bail!(
+            "GET_STATS: expected at least {} bytes, got {}",
+            expected,
+            resp.payload.len()
+        );
+    }
+
+    for (name, chunk) in STATS_NAMES.iter().zip(resp.payload.chunks_exact(4)) {
+        let value = u32::from_le_bytes(chunk.try_into()?);
+        println!("{:<16} = {}", name, value);
+    }
+    println!("{:<16} = {:?}", "rtt", rtt);
+
+    Ok(())
+}
+
 fn cmd_version(link: &mut Link) -> Result<()> {
     let (resp, rtt) = link.transact(CMD_GET_VERSION, Vec::new())?;
 
@@ -390,6 +414,7 @@ fn main() -> Result<()> {
     match cli.command {
         Command::Ping { text } => cmd_ping(&mut link, &text)?,
         Command::Features => cmd_features(&mut link)?,
+        Command::Stats => cmd_stats(&mut link)?,
         Command::Version => cmd_version(&mut link)?,
         Command::Hello => cmd_hello(&mut link)?,
         Command::GpioGet { line } => cmd_gpio_get(&mut link, line)?,

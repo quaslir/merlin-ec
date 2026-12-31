@@ -21,6 +21,8 @@ static volatile uint16_t tx_len;
 static mec_frame_t req, rx_frame;
 static volatile uint32_t spi_req_ok = 0;
 static volatile uint32_t rx_dropped_busy = 0;
+static volatile uint32_t rx_bad_crc = 0;
+static volatile uint32_t rx_bad_frame = 0;
 static volatile spi_req_state_t req_state = SPI_REQ_NONE;
 static mec_frame_t pending_resp;
 static volatile bool resp_pending = false;
@@ -144,9 +146,11 @@ void EXTI15_10_IRQHandler(void)
             break;
         case MEC_FRAME_ERR_CRC:
             spi_set_armed(cmd, seq, MEC_STATUS_BAD_CRC, link_state_flags(), NULL, 0);
+            rx_bad_crc++;
             break;
         default:
             spi_set_armed(cmd, seq, MEC_STATUS_BAD_FRAME, link_state_flags(), NULL, 0);
+            rx_bad_frame++;
             break;
         }
     }
@@ -245,4 +249,14 @@ uint32_t spi_slave_req_ok(void)
 uint32_t spi_slave_replay_hits(void)
 {
     return spi_replay_hits;
+}
+
+void spi_slave_get_stats(spi_slave_stats_t* stats) {
+    KESTREL_CRITICAL {
+        stats->rx_frames = spi_req_ok;
+        stats->cache_replays = spi_replay_hits;
+        stats->rx_bad_crc = rx_bad_crc;
+        stats->rx_dropped_busy = rx_dropped_busy;
+        stats->rx_bad_frame = rx_bad_frame;
+    }
 }

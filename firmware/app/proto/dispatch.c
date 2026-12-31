@@ -40,7 +40,11 @@ static const mec_cmd_entry_t cmd_table[] = {
     { .cmd = MEC_CMD_GPIO_GET_INFO,
       .min_len = GPIO_GET_INFO_REQ_LEN,
       .max_len = GPIO_GET_INFO_REQ_LEN,
-      .handler = cmd_gpio_get_info }
+      .handler = cmd_gpio_get_info },
+    { .cmd = MEC_CMD_GET_STATS,
+      .min_len = 0,
+      .max_len = 0,
+      .handler = cmd_get_stats }
 };
 
 #define CMD_COUNT (sizeof(cmd_table) / sizeof(cmd_table[0]))

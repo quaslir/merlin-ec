@@ -17,6 +17,7 @@ static uint8_t tx_raw[MEC_FRAME_MAX_LEN];
 static uint8_t tx_enc[MEC_COBS_MAX_ENC(MEC_FRAME_MAX_LEN)];
 static uint32_t bad_cobs = 0;
 static uint32_t bad_frame = 0;
+static uint32_t bad_crc = 0;
 static uint32_t frames_ok = 0;
 static uint32_t tx_err = 0;
 static size_t rx_len = 0;
@@ -51,10 +52,21 @@ static void handle_frame(const uint8_t *buf, size_t len)
         bad_cobs++;
         return;
     }
-    if (mec_frame_decode(raw, r, MEC_FRAME_SOF_REQ, &req) != MEC_FRAME_OK) {
-        bad_frame++;
+    r = mec_frame_decode(raw, r, MEC_FRAME_SOF_REQ, &req);
+
+    if(r != MEC_FRAME_OK) {
+        switch (r) {
+        case MEC_FRAME_ERR_CRC:
+            bad_crc++;
+            break;
+        default:
+            bad_frame++;
+            break;
+        }
         return;
     }
+
+
     frames_ok++;
     mec_dispatch(&req, &resp);
 
@@ -94,4 +106,11 @@ void proto_task(void *arg)
             spi_slave_respond(&resp);
         }
     }
+}
+
+void proto_task_get_stats(proto_stats_t* stats) {
+    stats->rx_bad_crc = bad_crc;
+    stats->rx_frames = frames_ok;
+    stats->rx_bad_frame= bad_frame + bad_cobs + too_long;
+    stats->tx_errors = tx_err;
 }
