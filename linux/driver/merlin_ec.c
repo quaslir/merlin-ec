@@ -6,7 +6,8 @@
 #include <linux/unaligned.h>
 #include <linux/string.h>
 #include <linux/crc32.h>
-#include <stddef.h>
+#include <linux/delay.h>
+
 /* Frame layout, protocol.md §5.1 */
 #define MEC_SOF_REQ     0x5A
 #define MEC_SOF_RESP    0xA5
@@ -27,6 +28,9 @@
 
 #define MEC_CMD_PING    0x04
 
+#define MEC_STATUS_OK          0x00
+#define MEC_STATUS_IN_PROGRESS 0x01
+#define MEC_DEADLINE_MS        100
 
 struct merlin_ec {
 	struct spi_device *spi;
@@ -74,6 +78,59 @@ static int merlin_ec_decode(struct merlin_ec* ec, size_t n) {
     if(crc != ~crc32_le(~0, ec->rx_buf, MEC_HDR_LEN +  len)) return -EBADMSG;
 
     return len;
+}
+
+static int merlin_ec_transact(struct merlin_ec* ec, u8 command, const void * data, size_t len, void * resp, size_t resp_max) {
+    mutex_lock(&ec->lock);
+    ec->seq++;
+    int ret = merlin_ec_encode(ec, command, data, len);
+    if(ret < 0) {
+        goto out;
+    }
+    ret  = spi_write(ec->spi, ec->tx_buf, ret);
+    if(ret < 0) {
+        goto out;
+    }
+
+    unsigned long deadline = jiffies + msecs_to_jiffies(MEC_DEADLINE_MS);
+    for(;;) {
+        usleep_range(200, 400);
+        ret = spi_read(ec->spi ,ec->rx_buf, MEC_FRAME_MAX);
+        if(ret < 0) {
+            goto out;
+        }
+
+        ret = merlin_ec_decode(ec, MEC_FRAME_MAX);
+        if(ret < 0) {
+            goto out;
+        }
+
+        if(ec->rx_buf[MEC_OFF_STATUS] != MEC_STATUS_IN_PROGRESS) break;
+
+        if(time_after(jiffies, deadline)) {
+        ret = -ETIMEDOUT;
+        goto out;
+        }
+
+    }
+
+    if(ec->rx_buf[MEC_OFF_CMD] != ec->tx_buf[MEC_OFF_CMD]) {
+        ret = -EPROTO;
+        goto out;
+    }
+    if(ec->rx_buf[MEC_OFF_SEQ] != ec->tx_buf[MEC_OFF_SEQ]) {ret = -EPROTO;
+        goto out;}
+
+        if(ec->rx_buf[MEC_OFF_STATUS] != MEC_STATUS_OK) {ret = -EIO;goto out;}
+
+        if(ret > resp_max) {ret = -EMSGSIZE;goto out;}
+            else {
+        memcpy(resp, ec->rx_buf + MEC_OFF_PAYLOAD, ret);
+    }
+
+out:
+mutex_unlock(&ec->lock);
+return ret;
 }
 
 
