@@ -6,14 +6,22 @@
 #include <stdbool.h>
 
 static volatile uint32_t events, event_mask;
-
+static volatile bool irq_active = false;
+static volatile bool notify_pending = false;
 static void irq_update(void)
 {
+    bool active = (events & event_mask) != 0;
     if ((events & event_mask) != 0) {
         gpio_put(BOARD_EC_IRQ_PORT, BOARD_EC_IRQ_PIN, 0);
     } else {
         gpio_put(BOARD_EC_IRQ_PORT, BOARD_EC_IRQ_PIN, 1);
     }
+
+    if(active && !irq_active) {
+        notify_pending = true;
+    }
+
+           irq_active = active;
 }
 
 void events_set(uint32_t bits)
@@ -79,4 +87,14 @@ void events_ack(uint32_t bits)
 {
     bits &= MEC_EVENT_ACKABLE;
     events_clear(bits);
+}
+
+bool events_take_notify(void) {
+    bool notify_pending_prev;
+    KESTREL_CRITICAL {
+        notify_pending_prev = notify_pending;
+        notify_pending = false;
+    }
+
+    return notify_pending_prev;
 }

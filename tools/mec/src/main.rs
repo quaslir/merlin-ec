@@ -111,6 +111,8 @@ enum Command {
     Irq,
     /// Acknowledge all pending events (IRQ_ACK, 0x21)
     IrqAck,
+    /// Print events as they arrive (EVENT_NOTIFY, 0x2f), Ctrl+C to stop
+    Listen,
 }
 
 struct Link {
@@ -172,7 +174,12 @@ impl Link {
         let t = Instant::now();
 
         self.send(&req)?;
-        let resp = self.recv()?;
+        let resp = loop {
+            let frame = self.recv()?;
+            if frame.cmd != CMD_EVENT_NOTIFY {
+                break frame;
+            }
+        };
 
         let rtt = t.elapsed();
 
@@ -461,6 +468,26 @@ fn cmd_irq_ack(link: &mut Link) -> Result<()> {
     print_irq_status(&resp.payload)
 }
 
+fn cmd_listen(link: &mut Link) -> Result<()> {
+    link.port.set_timeout(Duration::from_secs(3600))?;
+    println!("listening, Ctrl+C to stop");
+    loop {
+        let frame = link.recv()?;
+        if frame.cmd != CMD_EVENT_NOTIFY {
+            continue;
+        }
+        println!("--- event, flags={:#04x}", frame.flags);
+        print_irq_status(&frame.payload)?;
+
+        // Ack exactly what was reported; repeat if something new came in.
+        let mut status = frame.payload;
+        while u32_at(&status, 0)? != 0 {
+            let ack = status.get(0..8).context("response too short")?.to_vec();
+            status = link.transact(CMD_IRQ_ACK, ack)?.0.payload;
+        }
+    }
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut link = Link {
@@ -486,6 +513,7 @@ fn main() -> Result<()> {
         Command::GpioIrq { line, irq_type } => cmd_gpio_irq(&mut link, line, irq_type)?,
         Command::Irq => cmd_irq(&mut link)?,
         Command::IrqAck => cmd_irq_ack(&mut link)?,
+        Command::Listen => cmd_listen(&mut link)?,
     }
 
     Ok(())

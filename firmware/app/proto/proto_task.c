@@ -1,7 +1,9 @@
 #include "proto_task.h"
 #include "dispatch.h"
 #include "kestrel/task.h"
+#include "merlin/events.h"
 #include "merlin/frame.h"
+#include "proto/cmd_irq.h"
 #include "uart.h"
 #include "drivers/uart_rx.h"
 #include "drivers/spi_slave.h"
@@ -103,6 +105,10 @@ void proto_task(void *arg)
         if (spi_slave_take_request(&req)) {
             mec_dispatch(&req, &resp);
             spi_slave_respond(&resp);
+        }
+        if(events_take_notify()) {
+            irq_build_notify(&resp);
+            send_frame(&resp);
         }
     }
 }

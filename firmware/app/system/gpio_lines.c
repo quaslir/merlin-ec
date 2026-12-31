@@ -203,7 +203,9 @@ uint8_t gpio_lines_configure(uint8_t line, uint8_t config, uint8_t value)
     if (need & ~lines[line].caps) {
         return MEC_STATUS_UNSUPPORTED;
     }
-
+    if(config & GPIO_CFG_OUTPUT && irq_enabled & (1U << line)) {
+        return MEC_STATUS_BUSY;
+    }
     apply_config(line, config, value);
     return MEC_STATUS_OK;
 }

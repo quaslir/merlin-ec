@@ -23,4 +23,5 @@
 uint8_t cmd_irq_status(const mec_frame_t *req, mec_frame_t *resp);
 uint8_t cmd_irq_ack(const mec_frame_t *req, mec_frame_t *resp);
 uint8_t cmd_irq_set_mask(const mec_frame_t *req, mec_frame_t *resp);
+void irq_build_notify(mec_frame_t *frame);
 #endif

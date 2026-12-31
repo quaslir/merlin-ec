@@ -55,3 +55,4 @@ pub const CMD_IRQ_SET_MASK: u8 = 0x22;
 /* Event bits, protocol.md §10.2 */
 pub const EVENT_EC_BOOT: u32 = 1 << 0;
 pub const EVENT_GPIO: u32 = 1 << 1;
+pub const CMD_EVENT_NOTIFY: u8 = 0x2f;

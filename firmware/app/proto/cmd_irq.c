@@ -2,7 +2,9 @@
 #include "merlin/events.h"
 #include "merlin/frame.h"
 #include "merlin/status.h"
+#include "proto/commands.h"
 #include "system/gpio_lines.h"
+#include "system/link_state.h"
 #include "cmd_irq.h"
 #include <stdint.h>
 
@@ -50,4 +52,13 @@ uint8_t cmd_irq_set_mask(const mec_frame_t *req, mec_frame_t *resp)
     mec_put_u32_le(resp->payload + IRQ_SET_MASK_RESP_OFF_MASK, stored);
 
     return MEC_STATUS_OK;
+}
+
+void irq_build_notify(mec_frame_t *frame) {
+    frame->sof = MEC_FRAME_SOF_RESP;
+    frame->cmd = MEC_CMD_EVENT_NOTIFY;
+    frame->seq = 0;
+    frame->status = MEC_STATUS_OK;
+    frame->flags = link_state_flags() | MEC_FLAG_ASYNC;
+    fill_status(frame);
 }
