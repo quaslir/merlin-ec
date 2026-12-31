@@ -2,6 +2,7 @@
 #include "merlin/events.h"
 #include "merlin/frame.h"
 #include "merlin/status.h"
+#include "system/gpio_lines.h"
 #include "cmd_irq.h"
 #include <stdint.h>
 
@@ -11,7 +12,7 @@ static void fill_status(mec_frame_t *resp)
     events_get(&events, &mask);
     resp->len = IRQ_STATUS_RESP_LEN;
     mec_put_u32_le(resp->payload + IRQ_STATUS_OFF_EVENTS, events);
-    mec_put_u32_le(resp->payload + IRQ_STATUS_OFF_GPIO, 0);
+    mec_put_u32_le(resp->payload + IRQ_STATUS_OFF_GPIO, gpio_lines_irq_pending());
     mec_put_u32_le(resp->payload + IRQ_STATUS_OFF_MASK, mask);
 }
 
@@ -29,7 +30,7 @@ uint8_t cmd_irq_ack(const mec_frame_t *req, mec_frame_t *resp)
 
     events_ack(events);
 
-    (void)gpio; // Implement later
+    gpio_lines_irq_ack(gpio);
 
     fill_status(resp);
 

@@ -7,13 +7,7 @@ use serialport::SerialPort;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-use crate::commands::{
-    CMD_GET_FEATURES, CMD_GET_STATS, CMD_GET_VERSION, CMD_GPIO_GET, CMD_GPIO_GET_INFO,
-    CMD_GPIO_SET, CMD_GPIO_SET_CONFIG, CMD_HELLO, CMD_PING, GPIO_CFG_BIAS_SHIFT,
-    GPIO_CFG_OPEN_DRAIN, GPIO_CFG_OUTPUT, GPIO_GET_INFO_RESP_LEN, GPIO_GET_RESP_LEN,
-    GPIO_GET_RESP_OFF_MASK, GPIO_GET_RESP_OFF_VALUES, HELLO_RESP_LEN, HELLO_RESP_OFF_BOOT_ID,
-    HELLO_RESP_OFF_PROTO_MAJOR, HELLO_RESP_OFF_PROTO_MINOR, PROTO_MAJOR, PROTO_MINOR, STATS_NAMES,
-};
+use crate::commands::*;
 use crate::frame::{Frame, SOF_REQ, VERSION};
 
 /// Host tool for the Merlin embedded controller.
@@ -47,6 +41,16 @@ enum Pull {
     None = 0,
     Up = 1,
     Down = 2,
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum IrqType {
+    None = 0,
+    Rising = 1,
+    Falling = 2,
+    Both = 3,
+    High = 4,
+    Low = 5,
 }
 
 #[derive(Subcommand)]
@@ -96,6 +100,17 @@ enum Command {
         #[arg(value_parser = clap::value_parser!(u8).range(0..32))]
         line: u8,
     },
+
+    /// Watch a GPIO line for events, or stop with `none` (0x14, 0x15, 0x22)
+    GpioIrq {
+        #[arg(value_parser = clap::value_parser!(u8).range(0..32))]
+        line: u8,
+        irq_type: IrqType,
+    },
+    /// Show pending events (IRQ_STATUS, 0x20)
+    Irq,
+    /// Acknowledge all pending events (IRQ_ACK, 0x21)
+    IrqAck,
 }
 
 struct Link {
@@ -405,6 +420,47 @@ fn cmd_gpio_info(link: &mut Link, line: u8) -> Result<()> {
     Ok(())
 }
 
+fn u32_at(payload: &[u8], off: usize) -> Result<u32> {
+    let bytes = payload.get(off..off + 4).context("response too short")?;
+    Ok(u32::from_le_bytes(bytes.try_into()?))
+}
+
+fn print_irq_status(payload: &[u8]) -> Result<()> {
+    println!("events       = {:#04x}", u32_at(payload, 0)?);
+    println!("gpio_pending = {:#04x}", u32_at(payload, 4)?);
+    println!("event_mask   = {:#04x}", u32_at(payload, 8)?);
+    Ok(())
+}
+
+fn cmd_gpio_irq(link: &mut Link, line: u8, irq_type: IrqType) -> Result<()> {
+    link.transact(CMD_GPIO_IRQ_SET_TYPE, vec![line, irq_type as u8])?;
+
+    let mask = 1u32 << line;
+    let enable = if irq_type == IrqType::None { 0 } else { mask };
+    let mut payload = mask.to_le_bytes().to_vec();
+    payload.extend_from_slice(&enable.to_le_bytes());
+    let (resp, _) = link.transact(CMD_GPIO_IRQ_SET_MASK, payload)?;
+    println!("enabled lines = {:#04x}", u32_at(&resp.payload, 0)?);
+
+    if enable != 0 {
+        let events = EVENT_EC_BOOT | EVENT_GPIO;
+        link.transact(CMD_IRQ_SET_MASK, events.to_le_bytes().to_vec())?;
+    }
+    Ok(())
+}
+
+fn cmd_irq(link: &mut Link) -> Result<()> {
+    let (resp, _) = link.transact(CMD_IRQ_STATUS, Vec::new())?;
+    print_irq_status(&resp.payload)
+}
+
+fn cmd_irq_ack(link: &mut Link) -> Result<()> {
+    let (status, _) = link.transact(CMD_IRQ_STATUS, Vec::new())?;
+    let ack = status.payload.get(0..8).context("response too short")?;
+    let (resp, _) = link.transact(CMD_IRQ_ACK, ack.to_vec())?;
+    print_irq_status(&resp.payload)
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut link = Link {
@@ -427,6 +483,9 @@ fn main() -> Result<()> {
             value,
         } => cmd_gpio_config(&mut link, line, direction, pull, open_drain, value)?,
         Command::GpioInfo { line } => cmd_gpio_info(&mut link, line)?,
+        Command::GpioIrq { line, irq_type } => cmd_gpio_irq(&mut link, line, irq_type)?,
+        Command::Irq => cmd_irq(&mut link)?,
+        Command::IrqAck => cmd_irq_ack(&mut link)?,
     }
 
     Ok(())

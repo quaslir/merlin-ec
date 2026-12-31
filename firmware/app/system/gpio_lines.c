@@ -2,9 +2,11 @@
 #include "board/board.h"
 #include "gpio.h"
 #include <stdint.h>
+#include "kestrel/critical.h"
+#include "merlin/events.h"
 #include "merlin/status.h"
 #include <stdbool.h>
-
+#include "stm32f3xx.h"
 typedef struct {
     GPIO_TypeDef *port;
     uint8_t pin;
@@ -14,8 +16,9 @@ typedef struct {
     char name[GPIO_LINE_NAME_LEN];
 } gpio_line_t;
 
-#define EXP_CAPS \
-    (GPIO_CAP_INPUT | GPIO_CAP_OUTPUT | GPIO_CAP_PULL_UP | GPIO_CAP_PULL_DOWN | GPIO_CAP_OPEN_DRAIN)
+#define EXP_CAPS                                                                \
+    (GPIO_CAP_INPUT | GPIO_CAP_OUTPUT | GPIO_CAP_PULL_UP | GPIO_CAP_PULL_DOWN | \
+     GPIO_CAP_OPEN_DRAIN | GPIO_CAP_IRQ_LEVEL | GPIO_CAP_IRQ_EDGE)
 
 static const gpio_line_t lines[] = {
     { .port = BOARD_LED_PORT,
@@ -26,7 +29,7 @@ static const gpio_line_t lines[] = {
       .name = "LD2" },
     { .port = BOARD_BTN_PORT,
       .pin = BOARD_BTN_PIN,
-      .caps = GPIO_CAP_INPUT,
+      .caps = GPIO_CAP_INPUT | GPIO_CAP_IRQ_LEVEL | GPIO_CAP_IRQ_EDGE,
       .config = GPIO_CFG_BIAS_NONE,
       .initial_level = false,
       .name = "B1" },
@@ -57,6 +60,9 @@ static const gpio_line_t lines[] = {
 };
 
 static uint8_t gpio_configuration[sizeof(lines) / sizeof(lines[0])];
+static uint8_t irq_types[sizeof(lines) / sizeof(lines[0])];
+static volatile uint32_t irq_enabled;
+static volatile uint32_t irq_pending;
 
 static void apply_config(uint8_t line, uint8_t config, bool level)
 {
@@ -74,12 +80,54 @@ static void apply_config(uint8_t line, uint8_t config, bool level)
     gpio_set_mode(l->port, l->pin, output ? GPIO_MODE_OUTPUT : GPIO_MODE_INPUT);
 }
 
+static int port_code(GPIO_TypeDef *port)
+{
+    if (port == GPIOA) {
+        return 0;
+    } else if (port == GPIOB) {
+        return 1;
+    } else if (port == GPIOC) {
+        return 2;
+    }
+
+    return -1;
+}
+
+static bool irq_level_active(uint8_t i)
+{
+    bool high = lines[i].port->IDR & (1U << lines[i].pin);
+    if (irq_types[i] == GPIO_IRQ_LEVEL_HIGH)
+        return high;
+    if (irq_types[i] == GPIO_IRQ_LEVEL_LOW)
+        return !high;
+    return false;
+}
+static void irq_update_event(void)
+{
+    if (irq_pending) {
+        events_set(MEC_EVENT_GPIO);
+    } else {
+        events_clear(MEC_EVENT_GPIO);
+    }
+}
+
 void gpio_lines_init(void)
 {
+    RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
     for (uint8_t i = 0; i < gpio_lines_count(); i++) {
         gpio_enable_port(lines[i].port);
         apply_config(i, lines[i].config, lines[i].initial_level);
+        if (lines[i].caps & GPIO_CAP_IRQ_EDGE) {
+            uint8_t pin = lines[i].pin;
+            uint8_t reg = pin / 4;
+            uint8_t shift = (pin % 4) * 4;
+            SYSCFG->EXTICR[reg] &= ~(0xFu << shift);
+            SYSCFG->EXTICR[reg] |= (uint32_t)port_code(lines[i].port) << shift;
+        }
     }
+
+    NVIC_SetPriority(EXTI9_5_IRQn, 5);
+    NVIC_EnableIRQ(EXTI9_5_IRQn);
 }
 uint8_t gpio_lines_count(void)
 {
@@ -168,6 +216,142 @@ bool gpio_lines_get_info(uint8_t line, gpio_line_info_t *info)
     info->caps = l->caps;
     info->name = l->name;
     info->config = gpio_configuration[line];
-
+    info->irq_type = irq_types[line];
     return true;
+}
+
+uint8_t gpio_lines_set_irq_type(uint8_t line, uint8_t type)
+{
+    if (line >= gpio_lines_count() || type > GPIO_IRQ_LEVEL_LOW)
+        return MEC_STATUS_INVALID_PARAM;
+    if (type >= 1 && type < 4) {
+        if (!(lines[line].caps & GPIO_CAP_IRQ_EDGE))
+            return MEC_STATUS_UNSUPPORTED;
+    } else if (type >= 4 && type <= 5) {
+        if (!(lines[line].caps & GPIO_CAP_IRQ_LEVEL))
+            return MEC_STATUS_UNSUPPORTED;
+    }
+
+    if (!(lines[line].caps & GPIO_CAP_IRQ_EDGE)) {
+        return MEC_STATUS_OK;
+    }
+
+    bool rise = type != GPIO_IRQ_NONE && type != GPIO_IRQ_EDGE_FALLING;
+    bool fall = type != GPIO_IRQ_NONE && type != GPIO_IRQ_EDGE_RISING;
+
+    uint32_t bit = 1U << lines[line].pin;
+
+    KESTREL_CRITICAL
+    {
+        irq_types[line] = type;
+        if (rise) {
+            EXTI->RTSR |= bit;
+        } else {
+            EXTI->RTSR &= ~bit;
+        }
+
+        if (fall) {
+            EXTI->FTSR |= bit;
+        } else {
+            EXTI->FTSR &= ~bit;
+        }
+
+        irq_pending &= ~(1U << line);
+        if (irq_enabled & (1U << line) && irq_level_active(line)) {
+            irq_pending |= (1U << line);
+        }
+
+        irq_update_event();
+    }
+
+    return MEC_STATUS_OK;
+}
+
+void gpio_lines_exti_irq(void)
+{
+    for (uint8_t i = 0; i < gpio_lines_count(); i++) {
+        uint32_t pin_bit = 1U << lines[i].pin; /* for EXTI and IDR */
+        uint32_t line_bit = 1U << i;           /* for irq_enabled and irq_pending */
+        if (!(lines[i].caps & GPIO_CAP_IRQ_EDGE))
+            continue;
+        if (!(pin_bit & EXTI->PR))
+            continue;
+        EXTI->PR = pin_bit;
+        if (!(line_bit & irq_enabled))
+            continue;
+        bool high = lines[i].port->IDR & pin_bit;
+        if (high && irq_types[i] == GPIO_IRQ_LEVEL_LOW)
+            continue;
+        if (!high && irq_types[i] == GPIO_IRQ_LEVEL_HIGH)
+            continue;
+        irq_pending |= line_bit;
+    }
+
+    irq_update_event();
+}
+
+uint8_t gpio_lines_set_irq_mask(uint32_t mask, uint32_t enable, uint32_t *enabled)
+{
+    if (mask & ~gpio_lines_valid_mask())
+        return MEC_STATUS_INVALID_PARAM;
+
+    for (uint8_t i = 0; i < gpio_lines_count(); i++) {
+        uint32_t line_bit = 1U << i;
+        if (!(mask & line_bit))
+            continue;
+        if (line_bit & enable && !(lines[i].caps & GPIO_CAP_IRQ_EDGE)) {
+            return MEC_STATUS_UNSUPPORTED;
+        }
+    }
+
+    KESTREL_CRITICAL
+    {
+        for (uint8_t i = 0; i < gpio_lines_count(); i++) {
+            uint32_t line_bit = 1U << i;
+            if (!(mask & line_bit))
+                continue;
+            if (!(lines[i].caps & GPIO_CAP_IRQ_EDGE))
+                continue;
+            uint32_t pin_bit = 1U << lines[i].pin;
+            if (enable & line_bit) {
+                if (!(irq_enabled & line_bit)) {
+                    EXTI->PR = pin_bit;
+                    irq_enabled |= line_bit;
+                    EXTI->IMR |= pin_bit;
+                    if (irq_level_active(i)) {
+                        irq_pending |= line_bit;
+                    }
+                }
+            } else {
+                irq_pending &= ~line_bit;
+                irq_enabled &= ~line_bit;
+                EXTI->IMR &= ~pin_bit;
+            }
+        }
+        irq_update_event();
+        *enabled = irq_enabled;
+    }
+
+    return MEC_STATUS_OK;
+}
+
+uint32_t gpio_lines_irq_pending(void)
+{
+    return irq_pending;
+}
+void gpio_lines_irq_ack(uint32_t bits)
+{
+    KESTREL_CRITICAL
+    {
+        irq_pending &= ~bits;
+        for (uint8_t i = 0; i < gpio_lines_count(); i++) {
+            uint32_t bit = 1U << i;
+            if (!(bits & bit) || !(irq_enabled & bit))
+                continue;
+            if (irq_level_active(i)) {
+                irq_pending |= bit;
+            }
+        }
+        irq_update_event();
+    }
 }

@@ -10,8 +10,7 @@ typedef enum {
     SPI_REQ_TAKEN,    /* task is dispatching it                 */
 } spi_req_state_t;
 
-
-typedef struct{
+typedef struct {
     uint32_t rx_frames;
     uint32_t rx_bad_crc;
     uint32_t rx_bad_frame;
@@ -25,5 +24,6 @@ uint32_t spi_slave_req_ok(void);
 uint32_t spi_slave_replay_hits(void);
 bool spi_slave_take_request(mec_frame_t *out);
 void spi_slave_respond(const mec_frame_t *resp);
-void spi_slave_get_stats(spi_slave_stats_t* stats);
+void spi_slave_get_stats(spi_slave_stats_t *stats);
+void spi_slave_nss_irq(void);
 #endif

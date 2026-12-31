@@ -45,3 +45,13 @@ pub const STATS_NAMES: [&str; 9] = [
     "adc_overruns",
     "errors",
 ];
+
+pub const CMD_GPIO_IRQ_SET_TYPE: u8 = 0x14;
+pub const CMD_GPIO_IRQ_SET_MASK: u8 = 0x15;
+pub const CMD_IRQ_STATUS: u8 = 0x20;
+pub const CMD_IRQ_ACK: u8 = 0x21;
+pub const CMD_IRQ_SET_MASK: u8 = 0x22;
+
+/* Event bits, protocol.md §10.2 */
+pub const EVENT_EC_BOOT: u32 = 1 << 0;
+pub const EVENT_GPIO: u32 = 1 << 1;

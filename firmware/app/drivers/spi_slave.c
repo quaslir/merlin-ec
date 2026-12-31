@@ -113,7 +113,7 @@ static void frame_copy(mec_frame_t *dst, const mec_frame_t *src)
     memcpy(dst->payload, src->payload, dst->len);
 }
 
-void EXTI15_10_IRQHandler(void)
+void spi_slave_nss_irq(void)
 {
     if (!(EXTI->PR & EXTI_PR_PR12))
         return; // check the line
@@ -251,8 +251,10 @@ uint32_t spi_slave_replay_hits(void)
     return spi_replay_hits;
 }
 
-void spi_slave_get_stats(spi_slave_stats_t* stats) {
-    KESTREL_CRITICAL {
+void spi_slave_get_stats(spi_slave_stats_t *stats)
+{
+    KESTREL_CRITICAL
+    {
         stats->rx_frames = spi_req_ok;
         stats->cache_replays = spi_replay_hits;
         stats->rx_bad_crc = rx_bad_crc;

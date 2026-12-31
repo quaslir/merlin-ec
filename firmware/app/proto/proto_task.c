@@ -54,7 +54,7 @@ static void handle_frame(const uint8_t *buf, size_t len)
     }
     r = mec_frame_decode(raw, r, MEC_FRAME_SOF_REQ, &req);
 
-    if(r != MEC_FRAME_OK) {
+    if (r != MEC_FRAME_OK) {
         switch (r) {
         case MEC_FRAME_ERR_CRC:
             bad_crc++;
@@ -65,7 +65,6 @@ static void handle_frame(const uint8_t *buf, size_t len)
         }
         return;
     }
-
 
     frames_ok++;
     mec_dispatch(&req, &resp);
@@ -108,9 +107,10 @@ void proto_task(void *arg)
     }
 }
 
-void proto_task_get_stats(proto_stats_t* stats) {
+void proto_task_get_stats(proto_stats_t *stats)
+{
     stats->rx_bad_crc = bad_crc;
     stats->rx_frames = frames_ok;
-    stats->rx_bad_frame= bad_frame + bad_cobs + too_long;
+    stats->rx_bad_frame = bad_frame + bad_cobs + too_long;
     stats->tx_errors = tx_err;
 }

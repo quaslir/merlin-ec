@@ -41,10 +41,15 @@ static const mec_cmd_entry_t cmd_table[] = {
       .min_len = GPIO_GET_INFO_REQ_LEN,
       .max_len = GPIO_GET_INFO_REQ_LEN,
       .handler = cmd_gpio_get_info },
-    { .cmd = MEC_CMD_GET_STATS,
-      .min_len = 0,
-      .max_len = 0,
-      .handler = cmd_get_stats }
+    { .cmd = MEC_CMD_GET_STATS, .min_len = 0, .max_len = 0, .handler = cmd_get_stats },
+    { .cmd = MEC_CMD_GPIO_IRQ_SET_TYPE,
+      .min_len = GPIO_IRQ_SET_TYPE_REQ_LEN,
+      .max_len = GPIO_IRQ_SET_TYPE_REQ_LEN,
+      .handler = cmd_gpio_irq_set_type },
+    { .cmd = MEC_CMD_GPIO_IRQ_SET_MASK,
+      .min_len = GPIO_IRQ_SET_MASK_REQ_LEN,
+      .max_len = GPIO_IRQ_SET_MASK_REQ_LEN,
+      .handler = cmd_gpio_irq_set_mask }
 };
 
 #define CMD_COUNT (sizeof(cmd_table) / sizeof(cmd_table[0]))

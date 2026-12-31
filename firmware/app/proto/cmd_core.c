@@ -12,7 +12,6 @@
 #include "system/gpio_lines.h"
 #include "system/link_state.h"
 #include "system/reset_cause.h"
-#include "uart_rx.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -27,7 +26,8 @@ uint8_t cmd_ping(const mec_frame_t *req, mec_frame_t *resp)
 uint8_t cmd_get_features(const mec_frame_t *req, mec_frame_t *resp)
 {
     (void)req;
-    mec_put_u64_le(resp->payload + FEAT_OFF_FEATURES, MEC_FEAT_GPIO | MEC_FEAT_IRQ_LINE);
+    mec_put_u64_le(resp->payload + FEAT_OFF_FEATURES,
+                   MEC_FEAT_GPIO | MEC_FEAT_IRQ_LINE | MEC_FEAT_GPIO_IRQ | MEC_FEAT_STATS);
     mec_put_u16_le(resp->payload + FEAT_OFF_FRAME_MAX, MEC_FRAME_MAX_LEN);
     mec_put_u16_le(resp->payload + FEAT_OFF_PAYLOAD_MAX, MEC_FRAME_MAX_PAYLOAD);
     resp->payload[FEAT_OFF_GPIO_LINES] = gpio_lines_count();
@@ -90,8 +90,9 @@ uint8_t cmd_hello(const mec_frame_t *req, mec_frame_t *resp)
     return MEC_STATUS_OK;
 }
 
-uint8_t cmd_get_stats(const mec_frame_t *req, mec_frame_t *resp) {
-    (void) req;
+uint8_t cmd_get_stats(const mec_frame_t *req, mec_frame_t *resp)
+{
+    (void)req;
     spi_slave_stats_t spi_stats;
     proto_stats_t proto_stats;
     uart_rx_stats_t uart_stats;
@@ -101,9 +102,12 @@ uint8_t cmd_get_stats(const mec_frame_t *req, mec_frame_t *resp) {
     uart_rx_get_stats(&uart_stats);
     memset(resp->payload, 0, STATS_RESP_LEN);
 
-    mec_put_u32_le(resp->payload + STATS_OFF_RX_FRAMES, spi_stats.rx_frames + proto_stats.rx_frames);
-    mec_put_u32_le(resp->payload + STATS_OFF_RX_BAD_CRC, spi_stats.rx_bad_crc + proto_stats.rx_bad_crc);
-    mec_put_u32_le(resp->payload + STATS_OFF_RX_BAD_FRAME, spi_stats.rx_bad_frame + proto_stats.rx_bad_frame);
+    mec_put_u32_le(resp->payload + STATS_OFF_RX_FRAMES,
+                   spi_stats.rx_frames + proto_stats.rx_frames);
+    mec_put_u32_le(resp->payload + STATS_OFF_RX_BAD_CRC,
+                   spi_stats.rx_bad_crc + proto_stats.rx_bad_crc);
+    mec_put_u32_le(resp->payload + STATS_OFF_RX_BAD_FRAME,
+                   spi_stats.rx_bad_frame + proto_stats.rx_bad_frame);
     mec_put_u32_le(resp->payload + STATS_OFF_RX_DROPPED_BUSY, spi_stats.rx_dropped_busy);
     mec_put_u32_le(resp->payload + STATS_OFF_CACHE_REPLAYS, spi_stats.cache_replays);
     mec_put_u32_le(resp->payload + STATS_OFF_UART_RX_OVERRUN, uart_stats.rx_overrun);

@@ -9,10 +9,7 @@ typedef struct {
     uint32_t tx_errors;
 } proto_stats_t;
 
-
 void proto_task(void *arg);
-void proto_task_get_stats(proto_stats_t* stats);
-
-
+void proto_task_get_stats(proto_stats_t *stats);
 
 #endif

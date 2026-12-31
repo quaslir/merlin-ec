@@ -50,9 +50,35 @@ uint8_t cmd_gpio_get_info(const mec_frame_t *req, mec_frame_t *resp)
     resp->payload[GPIO_GET_INFO_RESP_OFF_LINE] = line;
     resp->payload[GPIO_GET_INFO_RESP_OFF_CAPS] = info.caps;
     resp->payload[GPIO_GET_INFO_RESP_OFF_CONFIG] = info.config;
-    resp->payload[GPIO_GET_INFO_RESP_OFF_IRQ] = 0;
+    resp->payload[GPIO_GET_INFO_RESP_OFF_IRQ] = info.irq_type;
     memcpy(resp->payload + GPIO_GET_INFO_RESP_OFF_NAME, info.name, GPIO_LINE_NAME_LEN);
     resp->len = GPIO_GET_INFO_RESP_LEN;
+
+    return MEC_STATUS_OK;
+}
+
+uint8_t cmd_gpio_irq_set_type(const mec_frame_t *req, mec_frame_t *resp)
+{
+    (void)resp;
+    uint8_t line = req->payload[GPIO_IRQ_SET_TYPE_REQ_OFF_LINE];
+    uint8_t type = req->payload[GPIO_IRQ_SET_TYPE_REQ_OFF_TYPE];
+
+    return gpio_lines_set_irq_type(line, type);
+}
+
+uint8_t cmd_gpio_irq_set_mask(const mec_frame_t *req, mec_frame_t *resp)
+{
+    uint32_t mask = mec_get_u32_le(req->payload + GPIO_IRQ_SET_MASK_REQ_OFF_MASK);
+    uint32_t enable = mec_get_u32_le(req->payload + GPIO_IRQ_SET_MASK_REQ_OFF_ENABLE);
+    uint32_t enabled;
+    uint8_t res = gpio_lines_set_irq_mask(mask, enable, &enabled);
+
+    if (res != MEC_STATUS_OK) {
+        return res;
+    }
+
+    resp->len = GPIO_IRQ_SET_MASK_RESP_LEN;
+    mec_put_u32_le(resp->payload + GPIO_IRQ_SET_MASK_RESP_OFF_ENABLED, enabled);
 
     return MEC_STATUS_OK;
 }
