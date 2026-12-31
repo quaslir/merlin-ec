@@ -7,13 +7,7 @@ use serialport::SerialPort;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-use crate::commands::{
-    CMD_GET_FEATURES, CMD_GET_VERSION, CMD_GPIO_GET, CMD_GPIO_GET_INFO, CMD_GPIO_SET,
-    CMD_GPIO_SET_CONFIG, CMD_HELLO, CMD_PING, GPIO_CFG_BIAS_SHIFT, GPIO_CFG_OPEN_DRAIN,
-    GPIO_CFG_OUTPUT, GPIO_GET_INFO_RESP_LEN, GPIO_GET_RESP_LEN, GPIO_GET_RESP_OFF_MASK,
-    GPIO_GET_RESP_OFF_VALUES, HELLO_RESP_LEN, HELLO_RESP_OFF_BOOT_ID, HELLO_RESP_OFF_PROTO_MAJOR,
-    HELLO_RESP_OFF_PROTO_MINOR, PROTO_MAJOR, PROTO_MINOR,
-};
+use crate::commands::*;
 use crate::frame::{Frame, SOF_REQ, VERSION};
 
 /// Host tool for the Merlin embedded controller.
@@ -49,6 +43,16 @@ enum Pull {
     Down = 2,
 }
 
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum IrqType {
+    None = 0,
+    Rising = 1,
+    Falling = 2,
+    Both = 3,
+    High = 4,
+    Low = 5,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Echo text through the EC (PING, 0x04)
@@ -57,6 +61,8 @@ enum Command {
     },
     /// Query EC capabilities (GET_FEATURES, 0x03)
     Features,
+    /// Show EC counters since boot (GET_STATS, 0x05)
+    Stats,
     /// Query protocol and firmware version (GET_VERSION, 0x01)
     Version,
 
@@ -94,6 +100,19 @@ enum Command {
         #[arg(value_parser = clap::value_parser!(u8).range(0..32))]
         line: u8,
     },
+
+    /// Watch a GPIO line for events, or stop with `none` (0x14, 0x15, 0x22)
+    GpioIrq {
+        #[arg(value_parser = clap::value_parser!(u8).range(0..32))]
+        line: u8,
+        irq_type: IrqType,
+    },
+    /// Show pending events (IRQ_STATUS, 0x20)
+    Irq,
+    /// Acknowledge all pending events (IRQ_ACK, 0x21)
+    IrqAck,
+    /// Print events as they arrive (EVENT_NOTIFY, 0x2f), Ctrl+C to stop
+    Listen,
 }
 
 struct Link {
@@ -155,7 +174,12 @@ impl Link {
         let t = Instant::now();
 
         self.send(&req)?;
-        let resp = self.recv()?;
+        let resp = loop {
+            let frame = self.recv()?;
+            if frame.cmd != CMD_EVENT_NOTIFY {
+                break frame;
+            }
+        };
 
         let rtt = t.elapsed();
 
@@ -234,6 +258,28 @@ fn cmd_features(link: &mut Link) -> Result<()> {
     println!("payload_max = {}", payload_max);
     println!("gpio={} adc={} dac={}", gpio, adc, dac);
     println!("rtt         = {:?}", rtt);
+
+    Ok(())
+}
+
+fn cmd_stats(link: &mut Link) -> Result<()> {
+    let (resp, rtt) = link.transact(CMD_GET_STATS, Vec::new())?;
+
+    // New counters may be appended later, so a longer response is fine.
+    let expected = STATS_NAMES.len() * 4;
+    if resp.payload.len() < expected {
+        bail!(
+            "GET_STATS: expected at least {} bytes, got {}",
+            expected,
+            resp.payload.len()
+        );
+    }
+
+    for (name, chunk) in STATS_NAMES.iter().zip(resp.payload.as_chunks::<4>().0) {
+        let value = u32::from_le_bytes(*chunk);
+        println!("{:<16} = {}", name, value);
+    }
+    println!("{:<16} = {:?}", "rtt", rtt);
 
     Ok(())
 }
@@ -381,6 +427,67 @@ fn cmd_gpio_info(link: &mut Link, line: u8) -> Result<()> {
     Ok(())
 }
 
+fn u32_at(payload: &[u8], off: usize) -> Result<u32> {
+    let bytes = payload.get(off..off + 4).context("response too short")?;
+    Ok(u32::from_le_bytes(bytes.try_into()?))
+}
+
+fn print_irq_status(payload: &[u8]) -> Result<()> {
+    println!("events       = {:#04x}", u32_at(payload, 0)?);
+    println!("gpio_pending = {:#04x}", u32_at(payload, 4)?);
+    println!("event_mask   = {:#04x}", u32_at(payload, 8)?);
+    Ok(())
+}
+
+fn cmd_gpio_irq(link: &mut Link, line: u8, irq_type: IrqType) -> Result<()> {
+    link.transact(CMD_GPIO_IRQ_SET_TYPE, vec![line, irq_type as u8])?;
+
+    let mask = 1u32 << line;
+    let enable = if irq_type == IrqType::None { 0 } else { mask };
+    let mut payload = mask.to_le_bytes().to_vec();
+    payload.extend_from_slice(&enable.to_le_bytes());
+    let (resp, _) = link.transact(CMD_GPIO_IRQ_SET_MASK, payload)?;
+    println!("enabled lines = {:#04x}", u32_at(&resp.payload, 0)?);
+
+    if enable != 0 {
+        let events = EVENT_EC_BOOT | EVENT_GPIO;
+        link.transact(CMD_IRQ_SET_MASK, events.to_le_bytes().to_vec())?;
+    }
+    Ok(())
+}
+
+fn cmd_irq(link: &mut Link) -> Result<()> {
+    let (resp, _) = link.transact(CMD_IRQ_STATUS, Vec::new())?;
+    print_irq_status(&resp.payload)
+}
+
+fn cmd_irq_ack(link: &mut Link) -> Result<()> {
+    let (status, _) = link.transact(CMD_IRQ_STATUS, Vec::new())?;
+    let ack = status.payload.get(0..8).context("response too short")?;
+    let (resp, _) = link.transact(CMD_IRQ_ACK, ack.to_vec())?;
+    print_irq_status(&resp.payload)
+}
+
+fn cmd_listen(link: &mut Link) -> Result<()> {
+    link.port.set_timeout(Duration::from_secs(3600))?;
+    println!("listening, Ctrl+C to stop");
+    loop {
+        let frame = link.recv()?;
+        if frame.cmd != CMD_EVENT_NOTIFY {
+            continue;
+        }
+        println!("--- event, flags={:#04x}", frame.flags);
+        print_irq_status(&frame.payload)?;
+
+        // Ack exactly what was reported; repeat if something new came in.
+        let mut status = frame.payload;
+        while u32_at(&status, 0)? != 0 {
+            let ack = status.get(0..8).context("response too short")?.to_vec();
+            status = link.transact(CMD_IRQ_ACK, ack)?.0.payload;
+        }
+    }
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut link = Link {
@@ -390,6 +497,7 @@ fn main() -> Result<()> {
     match cli.command {
         Command::Ping { text } => cmd_ping(&mut link, &text)?,
         Command::Features => cmd_features(&mut link)?,
+        Command::Stats => cmd_stats(&mut link)?,
         Command::Version => cmd_version(&mut link)?,
         Command::Hello => cmd_hello(&mut link)?,
         Command::GpioGet { line } => cmd_gpio_get(&mut link, line)?,
@@ -402,6 +510,10 @@ fn main() -> Result<()> {
             value,
         } => cmd_gpio_config(&mut link, line, direction, pull, open_drain, value)?,
         Command::GpioInfo { line } => cmd_gpio_info(&mut link, line)?,
+        Command::GpioIrq { line, irq_type } => cmd_gpio_irq(&mut link, line, irq_type)?,
+        Command::Irq => cmd_irq(&mut link)?,
+        Command::IrqAck => cmd_irq_ack(&mut link)?,
+        Command::Listen => cmd_listen(&mut link)?,
     }
 
     Ok(())

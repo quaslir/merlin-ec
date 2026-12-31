@@ -2,6 +2,9 @@
 #include "merlin/events.h"
 #include "merlin/frame.h"
 #include "merlin/status.h"
+#include "proto/commands.h"
+#include "system/gpio_lines.h"
+#include "system/link_state.h"
 #include "cmd_irq.h"
 #include <stdint.h>
 
@@ -11,7 +14,7 @@ static void fill_status(mec_frame_t *resp)
     events_get(&events, &mask);
     resp->len = IRQ_STATUS_RESP_LEN;
     mec_put_u32_le(resp->payload + IRQ_STATUS_OFF_EVENTS, events);
-    mec_put_u32_le(resp->payload + IRQ_STATUS_OFF_GPIO, 0);
+    mec_put_u32_le(resp->payload + IRQ_STATUS_OFF_GPIO, gpio_lines_irq_pending());
     mec_put_u32_le(resp->payload + IRQ_STATUS_OFF_MASK, mask);
 }
 
@@ -29,7 +32,7 @@ uint8_t cmd_irq_ack(const mec_frame_t *req, mec_frame_t *resp)
 
     events_ack(events);
 
-    (void)gpio; // Implement later
+    gpio_lines_irq_ack(gpio);
 
     fill_status(resp);
 
@@ -49,4 +52,13 @@ uint8_t cmd_irq_set_mask(const mec_frame_t *req, mec_frame_t *resp)
     mec_put_u32_le(resp->payload + IRQ_SET_MASK_RESP_OFF_MASK, stored);
 
     return MEC_STATUS_OK;
+}
+
+void irq_build_notify(mec_frame_t *frame) {
+    frame->sof = MEC_FRAME_SOF_RESP;
+    frame->cmd = MEC_CMD_EVENT_NOTIFY;
+    frame->seq = 0;
+    frame->status = MEC_STATUS_OK;
+    frame->flags = link_state_flags() | MEC_FLAG_ASYNC;
+    fill_status(frame);
 }

@@ -47,8 +47,23 @@
 #define MEC_FEAT_GPIO_IRQ          (1ULL << 1) /* commands 0x14-0x15 */
 #define MEC_FEAT_IRQ_LINE          (1ULL << 2) /* IRQ line wired and driven */
 
+/* GET_STATS response, protocol.md §12.2: u32 counters since boot */
+#define STATS_OFF_RX_FRAMES        0U
+#define STATS_OFF_RX_BAD_CRC       4U
+#define STATS_OFF_RX_BAD_FRAME     8U
+#define STATS_OFF_RX_DROPPED_BUSY  12U
+#define STATS_OFF_CACHE_REPLAYS    16U
+#define STATS_OFF_TX_REARM_LATE    20U
+#define STATS_OFF_UART_RX_OVERRUN  24U
+#define STATS_OFF_ADC_OVERRUNS     28U
+#define STATS_OFF_ERRORS           32U
+#define STATS_RESP_LEN             36U
+
+#define MEC_FEAT_STATS             (1ULL << 10) /* command 0x05 */
+
 uint8_t cmd_ping(const mec_frame_t *req, mec_frame_t *resp);
 uint8_t cmd_get_features(const mec_frame_t *req, mec_frame_t *resp);
 uint8_t cmd_get_version(const mec_frame_t *req, mec_frame_t *resp);
 uint8_t cmd_hello(const mec_frame_t *req, mec_frame_t *resp);
+uint8_t cmd_get_stats(const mec_frame_t *req, mec_frame_t *resp);
 #endif

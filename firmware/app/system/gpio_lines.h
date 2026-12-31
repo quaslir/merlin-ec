@@ -24,10 +24,19 @@
 
 #define GPIO_LINE_NAME_LEN      16U /* NUL-padded */
 
+/* GPIO_IRQ_SET_TYPE.type, protocol.md §12.3 */
+#define GPIO_IRQ_NONE           0U
+#define GPIO_IRQ_EDGE_RISING    1U
+#define GPIO_IRQ_EDGE_FALLING   2U
+#define GPIO_IRQ_EDGE_BOTH      3U
+#define GPIO_IRQ_LEVEL_HIGH     4U
+#define GPIO_IRQ_LEVEL_LOW      5U
+
 typedef struct {
     uint8_t caps;
     uint8_t config;
     const char *name;
+    uint8_t irq_type;
 } gpio_line_info_t;
 
 void gpio_lines_init(void);
@@ -37,4 +46,9 @@ uint32_t gpio_lines_valid_mask(void);
 uint8_t gpio_lines_write(uint32_t mask, uint32_t value);
 uint8_t gpio_lines_configure(uint8_t line, uint8_t config, uint8_t value);
 bool gpio_lines_get_info(uint8_t line, gpio_line_info_t *info);
+uint8_t gpio_lines_set_irq_type(uint8_t line, uint8_t type);
+uint32_t gpio_lines_irq_pending(void);
+void gpio_lines_irq_ack(uint32_t bits);
+uint8_t gpio_lines_set_irq_mask(uint32_t mask, uint32_t enable, uint32_t *enabled);
+void gpio_lines_exti_irq(void);
 #endif

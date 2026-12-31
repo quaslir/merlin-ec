@@ -3,7 +3,7 @@
 #define MERLIN_EVENTS_H
 #include <stdint.h>
 #include <stdbool.h>
-
+#include <stdbool.h>
 /* Event bits, protocol.md §10.2. IRQ line asserted iff (events & event_mask) != 0. */
 #define MEC_EVENT_EC_BOOT        (1U << 0) /* EC application started; cleared by HELLO or IRQ_ACK */
 #define MEC_EVENT_GPIO           (1U << 1) /* summary of gpio_pending; auto-clears */
@@ -28,4 +28,5 @@ void events_init(void);
 void events_get(uint32_t *ev, uint32_t *mask);
 uint32_t events_set_mask(uint32_t mask);
 void events_ack(uint32_t bits);
+bool events_take_notify(void);
 #endif /* MERLIN_EVENTS_H */
