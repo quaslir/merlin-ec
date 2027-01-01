@@ -39,25 +39,39 @@
 #define MEC_HELLO_OFF_MINOR 1
 #define MEC_HELLO_OFF_BOOTID 4 /* u32 LE */
 
-#define MEC_CMD_GET_FEATURES    0x03
-#define MEC_FEAT_RESP_LEN       16
-#define MEC_FEAT_OFF_FEATURES   0  /* u64 LE */
+#define MEC_CMD_GET_FEATURES 0x03
+#define MEC_FEAT_RESP_LEN 16
+#define MEC_FEAT_OFF_FEATURES 0 /* u64 LE */
 #define MEC_FEAT_OFF_GPIO_LINES 12 /* u8 */
 
-#define MEC_FEAT_GPIO     BIT_ULL(0)
+#define MEC_FEAT_GPIO BIT_ULL(0)
 #define MEC_FEAT_GPIO_IRQ BIT_ULL(1)
 #define MEC_FEAT_IRQ_LINE BIT_ULL(2)
-#define MEC_FEAT_STATS    BIT_ULL(10)
+#define MEC_FEAT_STATS BIT_ULL(10)
 #define MEC_FEAT_MAX_GPIO_LINES 32
 
 #define MEC_CMD_GPIO_GET 0x12
 #define MEC_CMD_GPIO_SET 0x13
 
-#define MEC_GPIO_GET_REQ_LEN     4 /* u32 mask */
-#define MEC_GPIO_GET_RESP_LEN    8 /* u32 values, u32 mask */
-#define MEC_GPIO_SET_REQ_LEN     8
-#define MEC_GPIO_SET_OFF_MASK    0
-#define MEC_GPIO_SET_OFF_VALUES  4
+#define MEC_GPIO_GET_REQ_LEN 4 /* u32 mask */
+#define MEC_GPIO_GET_RESP_LEN 8 /* u32 values, u32 mask */
+#define MEC_GPIO_SET_REQ_LEN 8
+#define MEC_GPIO_SET_OFF_MASK 0
+#define MEC_GPIO_SET_OFF_VALUES 4
+
+#define MEC_CMD_GPIO_GET_INFO 0x10
+#define MEC_CMD_GPIO_SET_CONFIG 0x11
+
+#define MEC_GPIO_INFO_REQ_LEN 1 /* u8 line */
+#define MEC_GPIO_INFO_RESP_LEN 20
+#define MEC_GPIO_INFO_OFF_CONFIG 2
+
+#define MEC_GPIO_CFG_REQ_LEN 3
+#define MEC_GPIO_CFG_OFF_LINE 0
+#define MEC_GPIO_CFG_OFF_CONFIG 1
+#define MEC_GPIO_CFG_OFF_VALUE 2
+
+#define MEC_GPIO_CFG_OUTPUT BIT(0)
 
 struct merlin_ec {
 	struct spi_device *spi;
@@ -73,14 +87,16 @@ struct merlin_ec {
 int merlin_ec_transact(struct merlin_ec *ec, u8 command, const void *data,
 		       size_t len, void *resp, size_t resp_max);
 
+int merlin_ec_gpio_init(struct merlin_ec *ec);
+static inline int merlin_ec_request(struct merlin_ec *ec, u8 command,
+				    const void *data, size_t len, void *resp,
+				    size_t resp_len)
+{
+	int ret = merlin_ec_transact(ec, command, data, len, resp, resp_len);
+	if (ret < 0) {
+		return ret;
+	}
 
-static inline int merlin_ec_request(struct merlin_ec* ec, u8 command, const void * data, size_t len, void * resp, size_t resp_len) {
-    int ret = merlin_ec_transact(ec, command,data, len, resp, resp_len);
-    if(ret < 0) {
-        return ret;
-    }
-
-
-    return ret == resp_len ? 0 : -EPROTO;
+	return ret == resp_len ? 0 : -EPROTO;
 }
 #endif
