@@ -5,27 +5,48 @@
 #include <linux/string.h>
 #include "merlin_ec.h"
 
-int merlin_ec_hello(struct merlin_ec *ec)
+static int merlin_ec_hello(struct merlin_ec *ec)
 {
 	u8 payload[MEC_HELLO_REQ_LEN];
 	payload[0] = MEC_PROTO_MAJOR;
 	memset(payload + 1, 0, MEC_HELLO_REQ_LEN - 1);
 	u8 response_buffer[MEC_HELLO_RESP_LEN];
-	int ret = merlin_ec_transact(ec, MEC_CMD_HELLO, payload,
-				     MEC_HELLO_REQ_LEN, response_buffer,
-				     MEC_HELLO_RESP_LEN);
-	if (ret < 0) {
-		return ret;
+
+	int ret = merlin_ec_request(ec, MEC_CMD_HELLO, payload, MEC_HELLO_REQ_LEN, response_buffer,
+ MEC_HELLO_RESP_LEN);
+
+	if(ret) {
+	return ret;
 	}
-	if (ret != MEC_HELLO_RESP_LEN) {
-		return -EPROTO;
-	}
+
+
 	dev_info(&ec->spi->dev, "protocol %u.%u, boot_id %#010x\n",
 		 response_buffer[MEC_HELLO_OFF_MAJOR],
 		 response_buffer[MEC_HELLO_OFF_MINOR],
 		 get_unaligned_le32(response_buffer + MEC_HELLO_OFF_BOOTID));
 
 	return 0;
+}
+
+
+static int merlin_ec_get_features(struct merlin_ec* ec) {
+    u8 response_buffer[MEC_FEAT_RESP_LEN];
+    int ret = merlin_ec_request(ec, MEC_CMD_GET_FEATURES,NULL, 0, response_buffer, MEC_FEAT_RESP_LEN);
+
+    if(ret) {
+        return ret;
+    }
+    u64 features = get_unaligned_le64(response_buffer + MEC_FEAT_OFF_FEATURES);
+    u8 gpio_lines = response_buffer[MEC_FEAT_OFF_GPIO_LINES];
+    if(gpio_lines > MEC_FEAT_MAX_GPIO_LINES) {
+        return -EPROTO;
+    }
+    ec->features = features;
+    ec->gpio_lines = gpio_lines;
+   	dev_info(&ec->spi->dev, "features %#llx, gpio lines %u\n",
+		 ec->features, ec->gpio_lines);
+
+    return 0;
 }
 
 static int merlin_ec_probe(struct spi_device *spi)
@@ -41,9 +62,25 @@ static int merlin_ec_probe(struct spi_device *spi)
 		return -ENOMEM;
 	}
 	ec->spi = spi;
+	ec->gc.label = "merlin-ec";
+	ec->gc.parent = &ec->spi->dev;
+	ec->gc.owner = THIS_MODULE;
+	ec->gc.base = -1;
+	ec->gc.ngpio = ec->gpio_lines;
+	ec->gc.can_sleep = true;
+	ec->gc.get = merlin_ec_gpio_get;
+	ec->gc.set = merlin_ec_gpio_set;
+
 	mutex_init(&ec->lock);
 	spi_set_drvdata(spi, ec);
+
+
+
+
+
+
 	ret = merlin_ec_hello(ec);
+	merlin_ec_get_features(ec);
 	if (ret) {
 		return dev_err_probe(&spi->dev, ret, "HELLO failed\n");
 	}

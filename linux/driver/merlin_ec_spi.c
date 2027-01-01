@@ -73,7 +73,6 @@ int merlin_ec_transact(struct merlin_ec *ec, u8 command, const void *data,
 		if (ret < 0) {
 			goto out;
 		}
-		dev_info(&ec->spi->dev, "rx: %*ph\n", 16, ec->rx_buf);
 		ret = merlin_ec_decode(ec, MEC_FRAME_MAX);
 		if (ret < 0) {
 			goto out;

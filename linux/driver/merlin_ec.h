@@ -6,6 +6,8 @@
 #include <linux/mutex.h>
 #include <linux/spi/spi.h>
 #include <linux/types.h>
+#include <linux/bits.h>
+#include <linux/gpio/driver.h>
 /* Frame layout, protocol.md §5.1 */
 #define MEC_SOF_REQ 0x5A
 #define MEC_SOF_RESP 0xA5
@@ -37,14 +39,48 @@
 #define MEC_HELLO_OFF_MINOR 1
 #define MEC_HELLO_OFF_BOOTID 4 /* u32 LE */
 
+#define MEC_CMD_GET_FEATURES    0x03
+#define MEC_FEAT_RESP_LEN       16
+#define MEC_FEAT_OFF_FEATURES   0  /* u64 LE */
+#define MEC_FEAT_OFF_GPIO_LINES 12 /* u8 */
+
+#define MEC_FEAT_GPIO     BIT_ULL(0)
+#define MEC_FEAT_GPIO_IRQ BIT_ULL(1)
+#define MEC_FEAT_IRQ_LINE BIT_ULL(2)
+#define MEC_FEAT_STATS    BIT_ULL(10)
+#define MEC_FEAT_MAX_GPIO_LINES 32
+
+#define MEC_CMD_GPIO_GET 0x12
+#define MEC_CMD_GPIO_SET 0x13
+
+#define MEC_GPIO_GET_REQ_LEN     4 /* u32 mask */
+#define MEC_GPIO_GET_RESP_LEN    8 /* u32 values, u32 mask */
+#define MEC_GPIO_SET_REQ_LEN     8
+#define MEC_GPIO_SET_OFF_MASK    0
+#define MEC_GPIO_SET_OFF_VALUES  4
+
 struct merlin_ec {
 	struct spi_device *spi;
 	struct mutex lock;
 	u8 seq;
+	struct gpio_chip gc;
 	u8 tx_buf[MEC_FRAME_MAX] ____cacheline_aligned;
 	u8 rx_buf[MEC_FRAME_MAX] ____cacheline_aligned;
+	u64 features;
+	u8 gpio_lines;
 };
 
 int merlin_ec_transact(struct merlin_ec *ec, u8 command, const void *data,
 		       size_t len, void *resp, size_t resp_max);
+
+
+static inline int merlin_ec_request(struct merlin_ec* ec, u8 command, const void * data, size_t len, void * resp, size_t resp_len) {
+    int ret = merlin_ec_transact(ec, command,data, len, resp, resp_len);
+    if(ret < 0) {
+        return ret;
+    }
+
+
+    return ret == resp_len ? 0 : -EPROTO;
+}
 #endif
