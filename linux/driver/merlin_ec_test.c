@@ -11,10 +11,14 @@
 struct fake_ec {
 	u8 req[MEC_FRAME_MAX];
 	struct spi_device *spi;
+	u32 outputs;
+	u32 levels;
 };
 
 static size_t fake_ec_handle(struct fake_ec *ec, u8 *payload)
 {
+    const u8* data = ec->req + MEC_OFF_PAYLOAD;
+    u32 mask;
 	switch (ec->req[MEC_OFF_CMD]) {
 	case MEC_CMD_HELLO:
 		*payload = MEC_PROTO_MAJOR;
@@ -23,6 +27,33 @@ static size_t fake_ec_handle(struct fake_ec *ec, u8 *payload)
 		put_unaligned_le64(MEC_FEAT_GPIO, payload);
 		payload[MEC_FEAT_OFF_GPIO_LINES] = 6;
 		return MEC_FEAT_RESP_LEN;
+	case MEC_CMD_GPIO_SET_CONFIG:
+		mask = BIT(data[MEC_GPIO_CFG_OFF_LINE]);
+		if (data[MEC_GPIO_CFG_OFF_CONFIG] & MEC_GPIO_CFG_OUTPUT) {
+			ec->outputs |= mask;
+			ec->levels &= ~mask;
+			if (data[MEC_GPIO_CFG_OFF_VALUE])
+				ec->levels |= mask;
+		} else {
+			ec->outputs &= ~mask;
+		}
+		return 0;
+	case MEC_CMD_GPIO_GET_INFO:
+		payload[0] = data[0];
+		if (ec->outputs & BIT(data[0]))
+			payload[MEC_GPIO_INFO_OFF_CONFIG] = MEC_GPIO_CFG_OUTPUT;
+		return MEC_GPIO_INFO_RESP_LEN;
+	case MEC_CMD_GPIO_GET:
+		mask = get_unaligned_le32(data);
+		put_unaligned_le32(ec->levels & mask, payload);
+		put_unaligned_le32(mask, payload + 4);
+		return MEC_GPIO_GET_RESP_LEN;
+	case MEC_CMD_GPIO_SET:
+		mask = get_unaligned_le32(data + MEC_GPIO_SET_OFF_MASK);
+		ec->levels &= ~mask;
+		ec->levels |= mask &
+			      get_unaligned_le32(data + MEC_GPIO_SET_OFF_VALUES);
+		return 0;
 	default:
 		return 0;
 	}
@@ -100,9 +131,57 @@ static void merlin_ec_test_probe(struct kunit *test)
 	KUNIT_EXPECT_EQ(test, ec->gc.ngpio, 6);
 }
 
+
+static void merlin_ec_test_gpio_output(struct kunit *test)
+{
+	struct spi_controller *ctlr = test->priv;
+	struct fake_ec *fake = spi_controller_get_devdata(ctlr);
+
+	KUNIT_ASSERT_NOT_NULL(test, fake->spi->dev.driver);
+
+	struct merlin_ec *ec = spi_get_drvdata(fake->spi);
+
+	KUNIT_EXPECT_EQ(test, ec->gc.direction_output(&ec->gc, 0, 1), 0);
+	KUNIT_EXPECT_EQ(test, fake->outputs, BIT(0));
+	KUNIT_EXPECT_EQ(test, fake->levels, BIT(0));
+	KUNIT_EXPECT_EQ(test, ec->gc.get_direction(&ec->gc, 0),
+			GPIO_LINE_DIRECTION_OUT);
+}
+
+static void merlin_ec_test_gpio_set(struct kunit *test)
+{
+	struct spi_controller *ctlr = test->priv;
+	struct fake_ec *fake = spi_controller_get_devdata(ctlr);
+
+	KUNIT_ASSERT_NOT_NULL(test, fake->spi->dev.driver);
+
+	struct merlin_ec *ec = spi_get_drvdata(fake->spi);
+
+	fake->levels = BIT(3);
+	KUNIT_EXPECT_EQ(test, ec->gc.set(&ec->gc, 2, 1), 0);
+	KUNIT_EXPECT_EQ(test, fake->levels, BIT(2) | BIT(3));
+}
+
+static void merlin_ec_test_gpio_get(struct kunit *test)
+{
+	struct spi_controller *ctlr = test->priv;
+	struct fake_ec *fake = spi_controller_get_devdata(ctlr);
+
+	KUNIT_ASSERT_NOT_NULL(test, fake->spi->dev.driver);
+
+	struct merlin_ec *ec = spi_get_drvdata(fake->spi);
+
+	fake->levels = BIT(5);
+	KUNIT_EXPECT_EQ(test, ec->gc.get(&ec->gc, 5), 1);
+	KUNIT_EXPECT_EQ(test, ec->gc.get(&ec->gc, 4), 0);
+}
+
 static struct kunit_case merlin_ec_test_cases[] = {
 	KUNIT_CASE(merlin_ec_test_driver_registered),
 	KUNIT_CASE(merlin_ec_test_probe),
+	KUNIT_CASE(merlin_ec_test_gpio_output),
+	KUNIT_CASE(merlin_ec_test_gpio_set),
+	KUNIT_CASE(merlin_ec_test_gpio_get),
 	{}
 };
 
