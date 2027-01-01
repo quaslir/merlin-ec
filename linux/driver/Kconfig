@@ -3,7 +3,9 @@ config MERLIN_EC
 	tristate "Merlin embedded controller"
 	depends on SPI && GPIOLIB
 	select CRC32
+	select GPIOLIB_IRQCHIP
 
 config MERLIN_EC_KUNIT_TEST
 	bool "KUnit tests for the Merlin embedded controller driver"
 	depends on MERLIN_EC=y && KUNIT=y
+	select IRQ_SIM

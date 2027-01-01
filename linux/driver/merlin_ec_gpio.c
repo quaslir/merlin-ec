@@ -99,5 +99,18 @@ int merlin_ec_gpio_init(struct merlin_ec *ec)
 	ec->gc.get_direction = merlin_ec_gpio_get_direction;
 	ec->gc.direction_input = merlin_ec_gpio_direction_input;
 	ec->gc.direction_output = merlin_ec_gpio_direction_output;
-	return devm_gpiochip_add_data(&ec->spi->dev, &ec->gc, ec);
+
+	bool irqs = ec->spi->irq > 0 && ec->features & MEC_FEAT_GPIO_IRQ;
+
+	if (irqs) {
+		merlin_ec_irq_setup(ec);
+	}
+
+	int ret = devm_gpiochip_add_data(&ec->spi->dev, &ec->gc, ec);
+
+	if (ret) {
+		return ret;
+	}
+
+	return irqs ? merlin_ec_irq_start(ec) : 0;
 }

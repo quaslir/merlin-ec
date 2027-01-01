@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Object lists. Read both by the module build (Makefile) and by tools/kunit.sh.
 obj-$(CONFIG_MERLIN_EC) += merlin_ec.o
-merlin_ec-y := merlin_ec_core.o merlin_ec_spi.o merlin_ec_gpio.o
-
+merlin_ec-y := merlin_ec_core.o merlin_ec_spi.o merlin_ec_gpio.o merlin_ec_irq.o
 # Only tools/kunit.sh sets this, so tests never get into merlin_ec.ko.
 obj-$(CONFIG_MERLIN_EC_KUNIT_TEST) += merlin_ec_test.o

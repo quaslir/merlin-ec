@@ -73,46 +73,44 @@
 
 #define MEC_GPIO_CFG_OUTPUT BIT(0)
 
-
 #define MEC_CMD_GPIO_IRQ_SET_TYPE 0x14
 #define MEC_CMD_GPIO_IRQ_SET_MASK 0x15
-#define MEC_CMD_IRQ_STATUS        0x20
-#define MEC_CMD_IRQ_ACK           0x21
-#define MEC_CMD_IRQ_SET_MASK      0x22
+#define MEC_CMD_IRQ_STATUS 0x20
+#define MEC_CMD_IRQ_ACK 0x21
+#define MEC_CMD_IRQ_SET_MASK 0x22
 
 /* GPIO_IRQ_SET_TYPE: u8 line, u8 type; empty response */
-#define MEC_GPIO_IRQ_TYPE_REQ_LEN  2
+#define MEC_GPIO_IRQ_TYPE_REQ_LEN 2
 #define MEC_GPIO_IRQ_TYPE_OFF_LINE 0
 #define MEC_GPIO_IRQ_TYPE_OFF_TYPE 1
 
-#define MEC_GPIO_IRQ_NONE    0
-#define MEC_GPIO_IRQ_RISING  1
+#define MEC_GPIO_IRQ_NONE 0
+#define MEC_GPIO_IRQ_RISING 1
 #define MEC_GPIO_IRQ_FALLING 2
-#define MEC_GPIO_IRQ_BOTH    3
+#define MEC_GPIO_IRQ_BOTH 3
 
 /* GPIO_IRQ_SET_MASK: u32 mask, u32 enable; response u32 enabled */
-#define MEC_GPIO_IRQ_MASK_REQ_LEN    8
-#define MEC_GPIO_IRQ_MASK_RESP_LEN   4
-#define MEC_GPIO_IRQ_MASK_OFF_MASK   0
+#define MEC_GPIO_IRQ_MASK_REQ_LEN 8
+#define MEC_GPIO_IRQ_MASK_RESP_LEN 4
+#define MEC_GPIO_IRQ_MASK_OFF_MASK 0
 #define MEC_GPIO_IRQ_MASK_OFF_ENABLE 4
 
 /* IRQ_STATUS: empty request; IRQ_ACK has the same response */
-#define MEC_IRQ_STATUS_RESP_LEN       12
-#define MEC_IRQ_STATUS_OFF_EVENTS     0
-#define MEC_IRQ_STATUS_OFF_GPIO       4
+#define MEC_IRQ_STATUS_RESP_LEN 12
+#define MEC_IRQ_STATUS_OFF_EVENTS 0
+#define MEC_IRQ_STATUS_OFF_GPIO 4
 #define MEC_IRQ_STATUS_OFF_EVENT_MASK 8
 
 /* IRQ_ACK: u32 events, u32 gpio */
-#define MEC_IRQ_ACK_REQ_LEN    8
+#define MEC_IRQ_ACK_REQ_LEN 8
 #define MEC_IRQ_ACK_OFF_EVENTS 0
-#define MEC_IRQ_ACK_OFF_GPIO   4
+#define MEC_IRQ_ACK_OFF_GPIO 4
 
 /* IRQ_SET_MASK: u32 event_mask; response u32 event_mask */
 #define MEC_IRQ_SET_MASK_LEN 4
 
 #define MEC_EVENT_EC_BOOT BIT(0)
-#define MEC_EVENT_GPIO    BIT(1)
-
+#define MEC_EVENT_GPIO BIT(1)
 
 struct merlin_ec {
 	struct spi_device *spi;
@@ -133,6 +131,8 @@ int merlin_ec_transact(struct merlin_ec *ec, u8 command, const void *data,
 		       size_t len, void *resp, size_t resp_max);
 
 int merlin_ec_gpio_init(struct merlin_ec *ec);
+void merlin_ec_irq_setup(struct merlin_ec *ec);
+int merlin_ec_irq_start(struct merlin_ec *ec);
 static inline int merlin_ec_request(struct merlin_ec *ec, u8 command,
 				    const void *data, size_t len, void *resp,
 				    size_t resp_len)

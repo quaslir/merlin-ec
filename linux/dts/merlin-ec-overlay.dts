@@ -23,6 +23,8 @@
 				compatible = "quaslir,merlin-ec";
 				reg = <0>;
 				spi-max-frequency = <1000000>;
+				interrupt-parent = <&gpio>;
+				interrupts = <25 8>;
 			};
 		};
 	};

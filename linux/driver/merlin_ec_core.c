@@ -66,7 +66,6 @@ static int merlin_ec_probe(struct spi_device *spi)
 	ec->spi = spi;
 
 	mutex_init(&ec->lock);
-	mutex_init(&ec->irq_lock);
 	spi_set_drvdata(spi, ec);
 
 	ret = merlin_ec_hello(ec);
