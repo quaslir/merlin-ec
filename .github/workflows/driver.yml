@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+#
+# Builds the Linux driver into a User Mode Linux kernel and runs its KUnit
+# tests (tools/kunit.sh). The kernel source and build are cached between
+# runs; the cache key changes with the kernel version or test kernel config.
+
+name: driver
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "linux/driver/**"
+      - "tools/kunit.sh"
+      - ".github/workflows/driver.yml"
+  pull_request:
+    paths:
+      - "linux/driver/**"
+      - "tools/kunit.sh"
+      - ".github/workflows/driver.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kunit:
+    name: KUnit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc make flex bison bc perl python3 curl
+          gcc --version
+
+      - name: Cache kernel source and build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/merlin-ec
+          key: kunit-${{ runner.os }}-${{ hashFiles('tools/kunit.sh', 'linux/driver/.kunitconfig', 'linux/driver/Kconfig') }}
+
+      - name: Run KUnit tests
+        run: tools/kunit.sh
