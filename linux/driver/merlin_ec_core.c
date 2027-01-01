@@ -74,7 +74,7 @@ static int merlin_ec_probe(struct spi_device *spi)
 		return dev_err_probe(&spi->dev, ret, "HELLO failed\n");
 	}
 
-	merlin_ec_get_features(ec);
+	ret = merlin_ec_get_features(ec);
 
 	if (ret) {
 		return dev_err_probe(&spi->dev, ret, "GET FEATURES failed\n");

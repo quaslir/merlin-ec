@@ -1,4 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-only
 #include "merlin_ec.h"
+#include <linux/module.h>
 #include <linux/unaligned.h>
 static int merlin_ec_gpio_get(struct gpio_chip *gc, unsigned int offset)
 {
@@ -94,6 +96,8 @@ int merlin_ec_gpio_init(struct merlin_ec *ec)
 	ec->gc.can_sleep = true;
 	ec->gc.get = merlin_ec_gpio_get;
 	ec->gc.set = merlin_ec_gpio_set;
-
+	ec->gc.get_direction = merlin_ec_gpio_get_direction;
+	ec->gc.direction_input = merlin_ec_gpio_direction_input;
+	ec->gc.direction_output = merlin_ec_gpio_direction_output;
 	return devm_gpiochip_add_data(&ec->spi->dev, &ec->gc, ec);
 }
